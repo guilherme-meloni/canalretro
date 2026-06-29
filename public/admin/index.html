@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Admin - CanalRetro</title>
+    <style>
+        :root {
+            --bg: #282828;
+            --bg-hard: #1d2021;
+            --bg1: #3c3836;
+            --bg2: #504945;
+            --fg: #ebdbb2;
+            --fg2: #d5c4a1;
+            --yellow: #d79921;
+            --aqua: #689d6a;
+            --red: #cc241d;
+            --gray: #928374;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--fg);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+        }
+
+        #login-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .login-box {
+            background: var(--bg1);
+            padding: 30px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid var(--yellow);
+        }
+
+        input {
+            padding: 10px;
+            margin: 10px 0;
+            background: var(--bg2);
+            border: 1px solid var(--bg1);
+            color: var(--fg);
+            width: 200px;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: var(--yellow);
+            border: none;
+            color: var(--bg);
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        /* Admin UI */
+        #admin-ui {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: var(--bg1);
+            padding: 20px;
+            border-radius: 8px;
+        }
+
+        .card h2 { color: var(--yellow); margin-top: 0; }
+
+        .queue-item {
+            padding: 10px;
+            background: var(--bg2);
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+            border-radius: 4px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 300px;
+            background: var(--bg-hard);
+            color: var(--fg);
+            font-family: monospace;
+            padding: 10px;
+            border: 1px solid var(--bg1);
+        }
+    </style>
+</head>
+<body>
+    <div id="login-overlay">
+        <div class="login-box" id="login-box">
+            <h1 style="color: var(--yellow);">Admin Login</h1>
+            <input type="password" id="password" placeholder="Senha">
+            <br>
+            <button onclick="login()">Entrar</button>
+        </div>
+        <div class="login-box" id="setup-box" style="display: none;">
+            <h1 style="color: var(--yellow);">Primeiro Acesso</h1>
+            <p>Defina a senha administrativa:</p>
+            <input type="password" id="new-password" placeholder="Nova Senha">
+            <br>
+            <button onclick="setup()">Definir Senha</button>
+        </div>
+    </div>
+
+    <div id="admin-ui">
+        <h1 style="color: var(--yellow);">Painel Admin CanalRetro</h1>
+
+        <div class="dashboard-grid">
+            <div class="card">
+                <h2>Status Atual</h2>
+                <div id="status-content">Carregando...</div>
+                <br>
+                <button onclick="rescan()">Rescan Media</button>
+            </div>
+            <div class="card">
+                <h2>Fila</h2>
+                <div id="queue-content">Carregando...</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Configuração (JSON)</h2>
+            <textarea id="config-json"></textarea>
+            <br>
+            <button onclick="saveConfig()">Salvar Configuração</button>
+        </div>
+    </div>
+
+    <script>
+        async function checkSession() {
+            try {
+                const res = await fetch('/api/admin/check-setup');
+                const data = await res.json();
+                
+                if (data.needsSetup) {
+                    document.getElementById('login-box').style.display = 'none';
+                    document.getElementById('setup-box').style.display = 'block';
+                    return;
+                }
+
+                const statusRes = await fetch('/api/admin/status');
+                if (statusRes.ok) {
+                    showUI();
+                    loadStatus();
+                }
+            } catch (e) {
+                console.error('Check session failed', e);
+            }
+        }
+
+        async function login() {
+            const password = document.getElementById('password').value;
+            const res = await fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password })
+            });
+
+            if (res.ok) {
+                showUI();
+                loadStatus();
+            } else {
+                alert('Erro ao logar');
+            }
+        }
+
+        async function setup() {
+            const password = document.getElementById('new-password').value;
+            const res = await fetch('/admin/setup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password })
+            });
+
+            if (res.ok) {
+                alert('Senha definida! Por favor, faça login.');
+                document.getElementById('setup-box').style.display = 'none';
+                document.getElementById('login-box').style.display = 'block';
+            }
+        }
+
+        function showUI() {
+            document.getElementById('login-overlay').style.display = 'none';
+            document.getElementById('admin-ui').style.display = 'flex';
+        }
+
+        async function loadStatus() {
+            const res = await fetch('/api/admin/status');
+            const data = await res.json();
+
+            const statusContent = document.getElementById('status-content');
+            statusContent.innerHTML = `
+                <p><strong>Item:</strong> ${data.playing?.tipo || 'Nada'}</p>
+                <p><strong>Caminho:</strong> ${data.playing?.caminho_arquivo || '-'}</p>
+            `;
+
+            const queueContent = document.getElementById('queue-content');
+            queueContent.innerHTML = data.queued.map(item => `
+                <div class="queue-item">
+                    [${new Date(item.start_time).toLocaleTimeString()}] ${item.tipo} - ${item.ordem_no_bloco}/8
+                </div>
+            `).join('');
+
+            document.getElementById('config-json').value = JSON.stringify(data.config, null, 2);
+        }
+
+        async function rescan() {
+            await fetch('/api/admin/rescan', { method: 'POST' });
+            alert('Scan iniciado!');
+        }
+
+        async function saveConfig() {
+            const config = JSON.parse(document.getElementById('config-json').value);
+            await fetch('/api/admin/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(config)
+            });
+            alert('Configuração salva!');
+        }
+
+        checkSession();
+    </script>
+</body>
+</html>

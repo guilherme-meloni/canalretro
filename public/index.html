@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>CanalRetro - City Era</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+    <div id="main">
+        <div id="player-container" class="player">
+            <video id="player" autoplay playsinline muted class="player__media"></video>
+            
+            <!-- Overlay do player (HUD dinâmico) -->
+            <div id="info-overlay" class="player__overlay is-visible">
+                <div class="player__overlay-header">
+                    <h2 id="info-title">Carregando...</h2>
+                    <span class="player__badge" id="info-badge"></span>
+                </div>
+                <p id="info-subtitle"></p>
+                <p id="info-next" class="player__next"></p>
+                <button id="btn-skip" class="player__skip-btn" aria-label="Pular para o próximo episódio">Pular</button>
+            </div>
+
+            <!-- Botão Fullscreen Custom (Opcional, mas recomendado) -->
+            <button id="btn-fullscreen" class="player__fullscreen-btn" aria-label="Tela Cheia">
+                <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+            </button>
+        </div>
+
+        <!-- Hub de Conteúdo (Grid de Canais) -->
+        <div id="hub-overlay" class="hub">
+            <h1 class="hub__title">CANAIS</h1>
+            <div class="hub-grid" id="hub-grid">
+                <!-- Retro Card (Hardcoded ou via JS) -->
+            </div>
+        </div>
+
+        <!-- Bottom Navigation Bar -->
+        <nav class="bottom-nav">
+            <button class="nav-item is-active" id="nav-live" onclick="showLive()">
+                <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg>
+                <span>AO VIVO</span>
+            </button>
+            <button class="nav-item" id="nav-list" onclick="toggleChannels()">
+                <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+                <span>LISTA</span>
+            </button>
+            <button class="nav-item" id="nav-hub" onclick="toggleHub()">
+                <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z"/></svg>
+                <span>HUB</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- Drawer / Bottom Sheet de Canais -->
+    <div id="channels-sheet" class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet__handle"></div>
+        <div class="sheet__content">
+            <h2 class="sheet__title">Trocar Canal</h2>
+            <ul class="channel-list" id="channel-list">
+                <!-- Injetado via JS -->
+            </ul>
+        </div>
+    </div>
+    <div id="sheet-scrim" class="scrim" onclick="toggleChannels()"></div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

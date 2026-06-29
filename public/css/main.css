@@ -1,0 +1,564 @@
+/* Reset & Base */
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    background-color: var(--bg-hard);
+    color: var(--fg);
+    font-family: var(--font-body);
+    margin: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+#main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden; /* Mantém o main contido, mas o hub vai scrollar */
+}
+
+/* Player (Seção 4.1) */
+.player {
+    flex-shrink: 0; /* Impede que o player diminua para dar espaço ao hub */
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-color: #000;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.player__media {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.player__overlay {
+    position: absolute;
+    inset: 0;
+    padding: 16px;
+    background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 40%);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--transition-base) var(--ease-retro);
+    z-index: 10;
+}
+
+.player__overlay.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.player__overlay-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+#info-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    color: var(--accent);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.player__badge {
+    color: #fff;
+    font-size: 0.7rem;
+    padding: 2px 6px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    margin-left: auto; /* Alinha à direita */
+    font-family: var(--font-display);
+    min-width: 50px; /* Para garantir consistência visual mesmo com textos curtos */
+    text-align: center;
+}
+
+#info-subtitle {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--fg3);
+}
+
+.player__next {
+    margin: 4px 0 0;
+    font-size: 0.75rem;
+    color: var(--fg-dim);
+    opacity: 0.7;
+    text-transform: uppercase;
+}
+
+.player__skip-btn {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    background-color: var(--accent);
+    color: var(--bg);
+    border: none;
+    padding: 8px 16px;
+    font-size: 0.9rem;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 4px;
+    z-index: 15;
+    transition: background-color var(--transition-fast) var(--ease-retro);
+}
+
+.player__skip-btn:hover {
+    background-color: var(--accent-bright);
+}
+
+.player__fullscreen-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: rgba(0,0,0,0.5);
+    border: 1px solid var(--border-color);
+    color: var(--fg);
+    padding: 8px;
+    cursor: pointer;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+}
+
+/* Bottom Navigation (Seção 4.2) */
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: calc(60px + env(safe-area-inset-bottom));
+    background-color: var(--bg-hard);
+    border-top: 2px solid var(--bg2);
+    display: flex;
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 100;
+}
+
+.nav-item {
+    flex: 1;
+    background: none;
+    border: none;
+    color: var(--fg3);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px;
+    min-height: 44px;
+    cursor: pointer;
+    transition: color var(--transition-fast);
+}
+
+.nav-item.is-active {
+    color: var(--accent);
+    position: relative;
+}
+
+.nav-item.is-active::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 20%;
+    right: 20%;
+    height: 3px;
+    background-color: var(--accent);
+}
+
+.nav-item span {
+    font-size: 0.65rem;
+    font-weight: bold;
+}
+
+/* Hub / Content Grid */
+.hub {
+    flex: 1;
+    background-color: var(--bg);
+    overflow-y: auto;
+    padding: 16px;
+    display: block; /* Sempre visível para preencher o espaço */
+    border-top: 2px solid var(--bg2);
+}
+
+.hub__title {
+    font-family: var(--font-display);
+    color: var(--accent);
+    font-size: 1.2rem;
+    margin-bottom: 16px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.hub-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px;
+}
+
+.hub-card {
+    background-color: var(--bg1);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-hard);
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    contain: content;
+    border-radius: 6px;
+    transition: filter var(--transition-fast) var(--ease-retro);
+}
+
+.hub-card:hover {
+    filter: brightness(1.1);
+}
+
+.hub-card:active {
+    transform: translateY(2px);
+    box-shadow: 2px 2px 0px var(--border-hard);
+}
+
+.hub-card-image-container {
+    position: relative; /* Needed for absolute positioning of badge */
+    width: 100%;
+    aspect-ratio: 2/3;
+    overflow: hidden; /* Hide parts of the image if aspect ratio differs */
+    border-radius: 6px 6px 0 0;
+}
+
+.hub-card-image-container img {
+    display: block; /* Remove extra space below image */
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.hub-card-info {
+    padding: 8px;
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.hub-card-info h3 {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+/* Badge de "AO VIVO" nos cards do Hub */
+.hub-card .badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: var(--red);
+    color: #fff;
+    font-size: 0.7rem;
+    padding: 2px 6px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    font-family: var(--font-display);
+    z-index: 10; /* Ensure it's above the image */
+}
+
+/* Canal Retro destaque */
+.hub-card.is-retro {
+    border: 2px solid var(--yellow);
+}
+
+/* Bottom Sheet (Seção 4.3) */
+.sheet {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 75vw;
+    max-width: 280px;
+    background-color: var(--bg-hard);
+    border-right: 2px solid var(--bg2);
+    z-index: 200;
+    transform: translateX(-100%);
+    transition: transform var(--transition-base) var(--ease-retro);
+    height: 100vh;
+    height: 100svh;
+    display: flex;
+    flex-direction: column;
+}
+
+.sheet.is-open {
+    transform: translateX(0);
+}
+
+.sheet__handle {
+    width: 40px;
+    height: 4px;
+    background: var(--bg3);
+    border-radius: 2px;
+    margin: 12px auto;
+}
+
+.sheet__content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 16px 32px;
+}
+
+.sheet__title {
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    color: var(--accent);
+    margin-bottom: 16px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.channel-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.channel-item {
+    padding: 12px;
+    background: var(--bg1);
+    border-left: 3px solid transparent;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    contain: content;
+    cursor: pointer;
+    transition: background-color var(--transition-fast) var(--ease-retro);
+}
+
+.channel-item.is-active {
+    background: var(--bg2);
+    border-left-color: var(--accent);
+    color: var(--fg);
+}
+
+.channel-item:hover {
+    background: var(--bg2);
+}
+
+.status-dot {
+    width: 10px;
+    height: 10px;
+    background-color: var(--aqua);
+    box-shadow: 0 0 4px var(--aqua);
+    border-radius: 50%;
+}
+
+.channel-item.is-active .status-dot {
+    background-color: var(--accent-green);
+    box-shadow: 0 0 4px var(--accent-green);
+}
+
+.scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 150;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-base);
+}
+
+.scrim.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* Desktop Layout */
+@media (min-width: 768px) {
+    body {
+        flex-direction: row;
+    }
+
+    #main {
+        flex-direction: row;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding-bottom: 0;
+    }
+
+    .player {
+        width: auto;
+        flex-grow: 1;
+        aspect-ratio: 16 / 9;
+    }
+
+    .bottom-nav {
+        position: static;
+        height: auto;
+        width: 180px;
+        flex-direction: column;
+        border-top: none;
+        border-left: 2px solid var(--bg2);
+        background-color: var(--bg);
+        padding-bottom: 0;
+    }
+
+    .nav-item {
+        width: 100%;
+        flex-direction: row;
+        justify-content: flex-start;
+        padding: 12px 16px;
+        gap: 12px;
+    }
+
+    .nav-item.is-active::before {
+        left: 0;
+        right: auto;
+        height: 100%;
+        width: 3px;
+    }
+
+    .nav-item span {
+        font-size: 0.8rem;
+    }
+
+    /* Hub */
+    .hub {
+        border-top: none;
+        width: auto;
+        flex-grow: 1;
+        padding: 24px;
+    }
+
+    .hub__title {
+        font-size: 1.5rem;
+        margin-bottom: 24px;
+    }
+
+    .hub-grid {
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 16px;
+    }
+
+    /* Sidebar (Drawer) becomes permanent */
+    .sheet {
+        transform: translateX(0);
+        position: static;
+        width: 180px;
+        max-width: none;
+        border-right: 2px solid var(--bg2);
+        background-color: var(--bg);
+        border-top: none;
+        height: auto;
+        z-index: auto;
+    }
+    .sheet.is-open {
+        transform: translateX(0);
+    }
+    .sheet__handle {
+        display: none;
+    }
+    .sheet__content {
+        padding: 24px 16px;
+    }
+    .channel-item {
+        background: var(--bg);
+        border: none;
+        margin-bottom: 4px;
+        gap: 16px;
+    }
+    .channel-item.is-active {
+        background: var(--bg1);
+        border-left-color: var(--accent);
+    }
+    .channel-item:hover {
+        background: var(--bg1);
+    }
+    .status-dot {
+        background-color: var(--aqua);
+        box-shadow: 0 0 4px var(--aqua);
+    }
+    .channel-item.is-active .status-dot {
+        background-color: var(--accent-green);
+        box-shadow: 0 0 4px var(--accent-green);
+    }
+
+    .scrim {
+        display: none;
+    }
+}
+
+/* Interface Viva (Seção 4.4) */
+
+/* Scanlines sutis */
+.player::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        to bottom,
+        rgba(0,0,0,0.15) 0px,
+        rgba(0,0,0,0.15) 1px,
+        transparent 1px,
+        transparent 3px
+    );
+    mix-blend-mode: multiply;
+    z-index: 5;
+    opacity: 0.4;
+}
+
+/* Transição CRT */
+@keyframes crt-power-off {
+    0%   { transform: scaleY(1) scaleX(1); opacity: 1; }
+    60%  { transform: scaleY(0.02) scaleX(1.05); opacity: 1; }
+    100% { transform: scaleY(0.001) scaleX(1.2); opacity: 0; }
+}
+
+@keyframes crt-power-on {
+    0%   { transform: scaleY(0.001) scaleX(1.2); opacity: 0; }
+    40%  { transform: scaleY(0.02) scaleX(1.05); opacity: 1; }
+    100% { transform: scaleY(1) scaleX(1); opacity: 1; }
+}
+
+.player.is-switching-out .player__media { 
+    animation: crt-power-off var(--transition-crt) var(--ease-retro) forwards; 
+}
+
+.player.is-switching-in .player__media  { 
+    animation: crt-power-on  var(--transition-crt) var(--ease-retro) forwards; 
+}
+
+/* Botões físicos */
+.nav-item:active, .player__fullscreen-btn:active, .hub-card:active, .channel-item:active {
+    transform: translateY(2px);
+}
+
+/* Acessibilidade de movimento */
+@media (prefers-reduced-motion: reduce) {
+    .player::after,
+    .player.is-switching-out .player__media,
+    .player.is-switching-in .player__media { 
+        animation: none !important; 
+    }
+}

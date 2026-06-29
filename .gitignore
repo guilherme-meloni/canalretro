@@ -1,0 +1,40 @@
+# Dependências
+node_modules/
+
+# Build
+dist/
+
+# Banco de dados
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Configuração com senha
+canal.config.json
+
+# Variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Coverage
+coverage/
