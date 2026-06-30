@@ -210,13 +210,34 @@ body {
     letter-spacing: 1px;
 }
 
+/* ===== ALTERADO: Hub Grid agora é carrossel horizontal arrastável ===== */
 .hub-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
     gap: 12px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg3) transparent;
+}
+
+.hub-grid::-webkit-scrollbar {
+    height: 6px;
+}
+
+.hub-grid::-webkit-scrollbar-thumb {
+    background: var(--bg3);
+    border-radius: 3px;
+}
+
+.hub-grid::-webkit-scrollbar-track {
+    background: transparent;
 }
 
 .hub-card {
+    flex: 0 0 140px;
+    scroll-snap-align: start;
     background-color: var(--bg1);
     border: 1px solid var(--border-color);
     box-shadow: var(--shadow-hard);
@@ -227,6 +248,7 @@ body {
     border-radius: 6px;
     transition: filter var(--transition-fast) var(--ease-retro);
 }
+/* ===== FIM DA ALTERAÇÃO ===== */
 
 .hub-card:hover {
     filter: brightness(1.1);
@@ -455,10 +477,15 @@ body {
         margin-bottom: 24px;
     }
 
+    /* ===== ALTERADO: no desktop o carrossel mantém display:flex, só cresce o tamanho do card ===== */
     .hub-grid {
-        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
         gap: 16px;
     }
+
+    .hub-card {
+        flex-basis: 180px;
+    }
+    /* ===== FIM DA ALTERAÇÃO ===== */
 
     /* Sidebar (Drawer) becomes permanent */
     .sheet {
@@ -541,12 +568,12 @@ body {
     100% { transform: scaleY(1) scaleX(1); opacity: 1; }
 }
 
-.player.is-switching-out .player__media { 
-    animation: crt-power-off var(--transition-crt) var(--ease-retro) forwards; 
+.player.is-switching-out .player__media {
+    animation: crt-power-off var(--transition-crt) var(--ease-retro) forwards;
 }
 
-.player.is-switching-in .player__media  { 
-    animation: crt-power-on  var(--transition-crt) var(--ease-retro) forwards; 
+.player.is-switching-in .player__media  {
+    animation: crt-power-on  var(--transition-crt) var(--ease-retro) forwards;
 }
 
 /* Botões físicos */
@@ -558,7 +585,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
     .player::after,
     .player.is-switching-out .player__media,
-    .player.is-switching-in .player__media { 
-        animation: none !important; 
+    .player.is-switching-in .player__media {
+        animation: none !important;
     }
 }
