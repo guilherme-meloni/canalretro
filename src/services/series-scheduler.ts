@@ -40,7 +40,7 @@ export class SeriesScheduler {
 
         if (shuffleRestante.length === 0) {
             // New cycle
-            shuffleRestante = this.generateNewShuffle(slug, channel?.shuffle_anterior_ultimo_id || channel?.episodio_atual_id);
+            shuffleRestante = this.generateNewShuffle(slug, lastId); // Pass lastId here
         }
 
         if (shuffleRestante.length === 0) return;
@@ -82,36 +82,10 @@ export class SeriesScheduler {
         }
 
         // Ensure first of new cycle != last of previous cycle
+        // This prevents the series from repeating the same episode immediately after finishing.
         if (lastId && ids[0] === lastId && ids.length > 1) {
-            // Swap first with second
-            [ids[0], ids[1]] = [ids[1]!, ids[0]!];
-        }
-
-        return ids;
-    }
-}
-ltimo episódio do ciclo anterior.
-        // Isso evita que a série repita o mesmo episódio imediatamente após terminar.
-        if (lastId && ids[0] === lastId && ids.length > 1) {
-            // Se o primeiro do novo ciclo é igual ao último do anterior e há mais de um episódio,
-            // troca o primeiro com o segundo para garantir variedade.
-            [ids[0], ids[1]] = [ids[1]!, ids[0]!];
-        }
-
-        return ids;
-    }
-}
-      if (ids.length === 0) return [];
-
-        // Fisher-Yates shuffle
-        for (let i = ids.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-        }
-
-        // Ensure first of new cycle != last of previous cycle
-        if (lastId && ids[0] === lastId && ids.length > 1) {
-            // Swap first with second
+            // If the first of the new cycle is the same as the last of the previous, and there's more than one episode,
+            // swap the first with the second to ensure variety.
             [ids[0], ids[1]] = [ids[1]!, ids[0]!];
         }
 

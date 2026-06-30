@@ -61,5 +61,3 @@ export interface ChamadaEntry {
     caminho_arquivo: string;
     duracao_segundos: number;
 }
-os: number;
-}
