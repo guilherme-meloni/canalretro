@@ -14,7 +14,7 @@
     <div id="main">
         <div id="player-container" class="player">
             <video id="player" autoplay playsinline muted class="player__media"></video>
-            
+
             <!-- Overlay do player (HUD dinâmico) -->
             <div id="info-overlay" class="player__overlay is-visible">
                 <div class="player__overlay-header">
@@ -32,7 +32,7 @@
             </button>
         </div>
 
-        <!-- Hub de Conteúdo (Grid de Canais) -->
+        <!-- Hub de Conteúdo (Carrossel de Canais) -->
         <div id="hub-overlay" class="hub">
             <h1 class="hub__title">CANAIS</h1>
             <div class="hub-grid" id="hub-grid">
@@ -40,21 +40,12 @@
             </div>
         </div>
 
-        <!-- Bottom Navigation Bar -->
-        <nav class="bottom-nav">
-            <button class="nav-item is-active" id="nav-live" onclick="showLive()">
-                <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg>
-                <span>AO VIVO</span>
-            </button>
-            <button class="nav-item" id="nav-list" onclick="toggleChannels()">
-                <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
-                <span>LISTA</span>
-            </button>
-            <button class="nav-item" id="nav-hub" onclick="toggleHub()">
-                <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z"/></svg>
-                <span>HUB</span>
-            </button>
-        </nav>
+        <!--
+          REMOVIDO: <nav class="bottom-nav"> com os botões nav-live / nav-list / nav-hub.
+          Troca de canal agora acontece via:
+            - Mobile: carrossel de posters acima, ou tocando no título do canal (abre a sheet)
+            - Desktop: sheet lateral, que já fica sempre visível (ver main.css)
+        -->
     </div>
 
     <!-- Drawer / Bottom Sheet de Canais -->

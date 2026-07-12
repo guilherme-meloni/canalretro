@@ -141,55 +141,9 @@ body {
     border-radius: 4px;
 }
 
-/* Bottom Navigation (Seção 4.2) */
-.bottom-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: calc(60px + env(safe-area-inset-bottom));
-    background-color: var(--bg-hard);
-    border-top: 2px solid var(--bg2);
-    display: flex;
-    padding-bottom: env(safe-area-inset-bottom);
-    z-index: 100;
-}
-
-.nav-item {
-    flex: 1;
-    background: none;
-    border: none;
-    color: var(--fg3);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 8px;
-    min-height: 44px;
-    cursor: pointer;
-    transition: color var(--transition-fast);
-}
-
-.nav-item.is-active {
-    color: var(--accent);
-    position: relative;
-}
-
-.nav-item.is-active::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 20%;
-    right: 20%;
-    height: 3px;
-    background-color: var(--accent);
-}
-
-.nav-item span {
-    font-size: 0.65rem;
-    font-weight: bold;
-}
+/* ===== REMOVIDO: .bottom-nav e .nav-item não são mais usados.
+   A troca de canal agora acontece via carrossel (mobile) ou sheet lateral
+   sempre visível (desktop). Ver app.js: tocar no título do canal abre a sheet. ===== */
 
 /* Hub / Content Grid */
 .hub {
@@ -236,7 +190,7 @@ body {
 }
 
 .hub-card {
-    flex: 0 0 140px;
+    flex: 0 0 200px;
     scroll-snap-align: start;
     background-color: var(--bg1);
     border: 1px solid var(--border-color);
@@ -434,35 +388,7 @@ body {
         aspect-ratio: 16 / 9;
     }
 
-    .bottom-nav {
-        position: static;
-        height: auto;
-        width: 180px;
-        flex-direction: column;
-        border-top: none;
-        border-left: 2px solid var(--bg2);
-        background-color: var(--bg);
-        padding-bottom: 0;
-    }
-
-    .nav-item {
-        width: 100%;
-        flex-direction: row;
-        justify-content: flex-start;
-        padding: 12px 16px;
-        gap: 12px;
-    }
-
-    .nav-item.is-active::before {
-        left: 0;
-        right: auto;
-        height: 100%;
-        width: 3px;
-    }
-
-    .nav-item span {
-        font-size: 0.8rem;
-    }
+    /* ===== REMOVIDO: regras de .bottom-nav/.nav-item para desktop não são mais necessárias ===== */
 
     /* Hub */
     .hub {
@@ -477,13 +403,13 @@ body {
         margin-bottom: 24px;
     }
 
-    /* ===== ALTERADO: no desktop o carrossel mantém display:flex, só cresce o tamanho do card ===== */
+    /* ===== ALTERADO: posters maiores no desktop também ===== */
     .hub-grid {
         gap: 16px;
     }
 
     .hub-card {
-        flex-basis: 180px;
+        flex-basis: 240px;
     }
     /* ===== FIM DA ALTERAÇÃO ===== */
 
@@ -577,7 +503,7 @@ body {
 }
 
 /* Botões físicos */
-.nav-item:active, .player__fullscreen-btn:active, .hub-card:active, .channel-item:active {
+.player__fullscreen-btn:active, .hub-card:active, .channel-item:active {
     transform: translateY(2px);
 }
 

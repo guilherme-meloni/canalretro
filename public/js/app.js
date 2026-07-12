@@ -19,7 +19,7 @@ const nodes = {
     subtitle: document.getElementById('info-subtitle'),
     next: document.getElementById('info-next'),
     badge: document.getElementById('info-badge'),
-    btnSkip: document.getElementById('btn-skip'), 
+    btnSkip: document.getElementById('btn-skip'),
     hub: document.getElementById('hub-overlay'),
     sheet: document.getElementById('channels-sheet'),
     scrim: document.getElementById('sheet-scrim'),
@@ -82,7 +82,7 @@ async function skipCurrentItem() {
         if (result.success) {
             console.log('Item skipped.');
             // Força uma resync para pegar o próximo item imediatamente
-            sync(); 
+            sync();
         } else {
             console.error('Falha ao pular item:', result.error);
         }
@@ -122,7 +122,7 @@ window.toggleChannels = function() {
     state.isSheetOpen = !state.isSheetOpen;
     nodes.sheet.classList.toggle('is-open', state.isSheetOpen);
     nodes.scrim.classList.toggle('is-visible', state.isSheetOpen);
-    
+
     updateNavState('nav-list');
 };
 
@@ -136,7 +136,7 @@ window.showLive = function() {
     state.isSheetOpen = false;
     nodes.sheet.classList.remove('is-open');
     nodes.scrim.classList.remove('is-visible');
-    
+
     updateNavState('nav-live');
 };
 
@@ -146,13 +146,23 @@ function updateNavState(activeId) {
     });
 }
 
+// ===== ADICIONADO: gatilho para abrir a sheet de canais tocando no título =====
+// Sem a bottom-nav, este é o único acionador da sheet no mobile.
+// (nodes.navItems acima fica como NodeList vazia agora que a nav saiu do HTML —
+// updateNavState() continua rodando sem erro, só não encontra nada para marcar,
+// o que é inofensivo.)
+nodes.title.style.cursor = 'pointer';
+nodes.title.addEventListener('click', () => {
+    window.toggleChannels();
+});
+
 /* --- API & SYNC --- */
 
 async function loadChannels() {
     try {
         const res = await fetch('/api/canais');
         const channels = await res.json();
-        
+
         renderChannels(channels);
     } catch (e) {
         console.error('Falha ao carregar canais', e);
@@ -210,11 +220,11 @@ async function sync() {
         if (data.item_id !== state.currentItemId) {
             state.currentItemId = data.item_id;
             nodes.player.src = data.caminho;
-            
+
             if (!isTranscoded) {
                 nodes.player.currentTime = data.seek_segundos;
             }
-            
+
             nodes.player.play().catch(() => {});
             updateUI(data);
         } else {
@@ -283,7 +293,7 @@ async function switchChannel(slug) {
     if (state.currentChannel === slug && state.currentItemId) return;
 
     const container = document.getElementById('player-container');
-    
+
     // Inicia animação CRT Power Off
     container.classList.remove('is-switching-in');
     container.classList.add('is-switching-out');
@@ -296,7 +306,7 @@ async function switchChannel(slug) {
 
     state.currentChannel = slug;
     state.currentItemId = null;
-    
+
     showLive(); // Isso provavelmente leva ao hub ou ao player
     await sync();
 
@@ -307,7 +317,7 @@ async function switchChannel(slug) {
     container.addEventListener('animationend', () => {
         container.classList.remove('is-switching-in');
     }, { once: true });
-    
+
     // Feedback visual imediato na lista
     document.querySelectorAll('.channel-item').forEach(el => {
         // Removida a lógica baseada em innerText que é frágil e propensa a erros de tradução/espaço
