@@ -1,13 +1,15 @@
 :root {
-  /* Paleta Gruvbox Dark */
-  --bg:        #282828;
+  /* ============ PALETA GRUVBOX DARK (base) ============ */
+  --bg-void:   #121417; /* fundo absoluto, fora do "aparelho" */
   --bg-hard:   #1d2021;
+  --bg:        #282828;
   --bg1:       #3c3836;
   --bg2:       #504945;
   --bg3:       #665c54;
   --fg:        #ebdbb2;
   --fg2:       #d5c4a1;
   --fg3:       #bdae93;
+  --fg-dim:    var(--fg3);
   --yellow:    #d79921;
   --yellow-b:  #fabd2f;
   --aqua:      #689d6a;
@@ -20,14 +22,54 @@
   --orange:    #d65d0e;
   --gray:      #928374;
 
-  /* Tipografia */
-  /* Carregar JetBrains Mono: https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap */
-  --font-display: 'JetBrains Mono', 'Courier New', monospace;
-  --font-body: -apple-system, system-ui, sans-serif;
+  /* ============ ALIASES SEMÂNTICOS ============ */
+  --accent:        var(--aqua-b);
+  --accent-bright: var(--yellow-b);
+  --accent-green:  var(--aqua-b);
+  --accent-red:    var(--red-b);
+  --border-color:  var(--bg3);
+  --border-hard:   var(--bg-hard);
+  --shadow-hard:   4px 4px 0px var(--bg-hard);
 
-  /* Timing de animação — respeitar 60fps */
+  /* ============ NEON GLOWS (efeito 90s Cyberpunk) ============ */
+  --glow-aqua:   0 0 6px rgba(142, 192, 124, .65), 0 0 22px rgba(142, 192, 124, .30);
+  --glow-yellow: 0 0 6px rgba(250, 189, 47, .65), 0 0 22px rgba(250, 189, 47, .30);
+  --glow-red:    0 0 6px rgba(251, 73, 52, .7), 0 0 18px rgba(251, 73, 52, .35);
+  --text-glow-aqua:   0 0 2px rgba(142,192,124,.9), 0 0 12px rgba(142,192,124,.5);
+  --text-glow-yellow: 0 0 2px rgba(250,189,47,.9), 0 0 12px rgba(250,189,47,.5);
+
+  /* ============ TIPOGRAFIA ============ */
+  /* Display / dados: terminal, blocado, para títulos, badges e o dial de canais */
+  --font-display: 'JetBrains Mono', 'Courier New', monospace;
+  /* Corpo: geométrica, moderna — contraste deliberado com o mono acima */
+  --font-body: 'Space Grotesk', -apple-system, system-ui, sans-serif;
+
+  /* ============ ESCALA DE ESPAÇAMENTO ============ */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* ============ RAIOS ============ */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+
+  /* ============ CAMADAS (z-index) ============ */
+  --z-scanlines: 5;
+  --z-hud: 10;
+  --z-topbar: 12;
+  --z-skip: 15;
+  --z-scrim: 150;
+  --z-sheet: 200;
+
+  /* ============ TIMING — respeitar 60fps ============ */
   --transition-fast: 120ms;
   --transition-base: 240ms;
+  --transition-slow: 400ms;
   --transition-crt: 280ms;
   --ease-retro: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

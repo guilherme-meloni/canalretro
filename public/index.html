@@ -2,57 +2,92 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>CanalRetro - City Era</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="theme-color" content="#1d2021">
+    <title>CanalRetro // Sintonizador</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/main.css">
 </head>
 <body>
     <div id="main">
-        <div id="player-container" class="player">
-            <video id="player" autoplay playsinline muted class="player__media"></video>
 
-            <!-- Overlay do player (HUD dinâmico) -->
-            <div id="info-overlay" class="player__overlay is-visible">
-                <div class="player__overlay-header">
-                    <h2 id="info-title">Carregando...</h2>
-                    <span class="player__badge" id="info-badge"></span>
+        <!-- BEZEL: moldura do "aparelho de TV". Sem filter/backdrop-filter aqui —
+             é ancestral direto do <video>. Todo o glow é box-shadow/gradiente. -->
+        <div class="signal-frame">
+            <div id="player-container" class="player">
+                <video id="player" autoplay playsinline muted class="player__media"></video>
+
+                <!-- Efeitos CRT: elementos IRMÃOS do <video>, nunca pais.
+                     Podem usar filter livremente pois não são ancestrais dele. -->
+                <div class="player__vignette" aria-hidden="true"></div>
+                <div class="player__scanlines" aria-hidden="true"></div>
+                <div class="player__static" aria-hidden="true"></div>
+
+                <div class="player__topbar">
+                    <span class="rec-indicator">
+                        <span class="rec-dot"></span>SINAL
+                    </span>
+                    <button id="btn-fullscreen" class="icon-btn" aria-label="Tela Cheia">
+                        <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+                    </button>
                 </div>
-                <p id="info-subtitle"></p>
-                <p id="info-next" class="player__next"></p>
-                <button id="btn-skip" class="player__skip-btn" aria-label="Pular para o próximo episódio">Pular</button>
-            </div>
 
-            <!-- Botão Fullscreen Custom (Opcional, mas recomendado) -->
-            <button id="btn-fullscreen" class="player__fullscreen-btn" aria-label="Tela Cheia">
-                <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
-            </button>
+                <!-- Overlay do player (HUD dinâmico) -->
+                <div id="info-overlay" class="player__overlay is-visible">
+                    <div class="player__overlay-header">
+                        <h2 id="info-title">CARREGANDO<span class="cursor-blink" aria-hidden="true">_</span></h2>
+                        <span class="player__badge" id="info-badge"></span>
+                    </div>
+                    <p id="info-subtitle"></p>
+                    <p id="info-next" class="player__next"></p>
+                    <button id="btn-skip" class="player__skip-btn" aria-label="Pular para o próximo episódio">
+                        <span>PULAR</span>
+                        <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M6 18l8.5-6L6 6v12zm10-12v12h2V6h-2z"/></svg>
+                    </button>
+                </div>
+            </div>
         </div>
 
-        <!-- Hub de Conteúdo (Carrossel de Canais) -->
+        <!-- DIAL SINTONIZADOR — elemento-assinatura: carrossel horizontal de canais,
+             estilo tuner de TV antiga, com o canal ativo sempre em destaque. -->
+        <div class="tuner" id="tuner">
+            <span class="tuner__label" aria-hidden="true">CH</span>
+            <div class="tuner__track" id="tuner-track">
+                <!-- Injetado via JS -->
+            </div>
+            <div class="tuner__fade" aria-hidden="true"></div>
+        </div>
+
+        <!-- Hub de Conteúdo (prateleira de posters) -->
         <div id="hub-overlay" class="hub">
-            <h1 class="hub__title">CANAIS</h1>
+            <div class="hub__header">
+                <h1 class="hub__title">GRADE // CANAIS</h1>
+                <span class="hub__hint">arraste →</span>
+            </div>
             <div class="hub-grid" id="hub-grid">
-                <!-- Retro Card (Hardcoded ou via JS) -->
+                <!-- Injetado via JS -->
             </div>
         </div>
 
         <!--
-          REMOVIDO: <nav class="bottom-nav"> com os botões nav-live / nav-list / nav-hub.
-          Troca de canal agora acontece via:
-            - Mobile: carrossel de posters acima, ou tocando no título do canal (abre a sheet)
-            - Desktop: sheet lateral, que já fica sempre visível (ver main.css)
+          Troca de canal acontece via:
+            - Dial sintonizador (acima do hub) ou carrossel de posters — mobile
+            - Sheet lateral, sempre visível — desktop
+            - Tocar no título do canal no player abre a sheet completa
         -->
     </div>
 
-    <!-- Drawer / Bottom Sheet de Canais -->
-    <div id="channels-sheet" class="sheet" role="dialog" aria-modal="true">
+    <!-- Drawer / Bottom Sheet de Canais ("terminal do sintonizador") -->
+    <div id="channels-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Trocar canal">
         <div class="sheet__handle"></div>
         <div class="sheet__content">
-            <h2 class="sheet__title">Trocar Canal</h2>
+            <div class="sheet__header">
+                <span class="sheet__eyebrow">// SINTONIZADOR</span>
+                <h2 class="sheet__title">Trocar Canal</h2>
+            </div>
             <ul class="channel-list" id="channel-list">
                 <!-- Injetado via JS -->
             </ul>

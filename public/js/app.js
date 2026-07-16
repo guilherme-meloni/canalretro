@@ -1,6 +1,10 @@
 /**
  * CanalRetro - Frontend Engine
- * Refatoração Sênior - Vanilla JS
+ * Refatoração Visual — Retro-Tech / 90s Cyberpunk
+ *
+ * NÚCLEO INTOCÁVEL: sync(), skipCurrentItem(), toggleFullscreen(),
+ * switchChannel() e os endpoints da API seguem exatamente como antes.
+ * As únicas adições são de UI (dial sintonizador + barras de sinal na sheet).
  */
 
 const state = {
@@ -25,9 +29,15 @@ const nodes = {
     scrim: document.getElementById('sheet-scrim'),
     channelList: document.getElementById('channel-list'),
     hubGrid: document.getElementById('hub-grid'),
+    tunerTrack: document.getElementById('tuner-track'),
     btnFullscreen: document.getElementById('btn-fullscreen'),
     navItems: document.querySelectorAll('.nav-item')
 };
+
+// Vibração tátil leve, se suportada (feedback de "brutalismo digital")
+function tap() {
+    if (navigator.vibrate) navigator.vibrate(8);
+}
 
 /* --- PLAYER HUD (Seção 4.1) --- */
 
@@ -91,8 +101,8 @@ async function skipCurrentItem() {
     }
 }
 
-nodes.btnFullscreen.addEventListener('click', toggleFullscreen);
-nodes.btnSkip.addEventListener('click', skipCurrentItem);
+nodes.btnFullscreen.addEventListener('click', () => { tap(); toggleFullscreen(); });
+nodes.btnSkip.addEventListener('click', () => { tap(); skipCurrentItem(); });
 
 /* --- GESTOS (Seção 4.2) --- */
 
@@ -127,7 +137,6 @@ window.toggleChannels = function() {
 };
 
 window.toggleHub = function() {
-    // Hub agora é fixo, podemos usar esse botão para focar/scrollar se necessário
     nodes.hub.scrollTo({ top: 0, behavior: 'smooth' });
     updateNavState('nav-hub');
 };
@@ -146,13 +155,9 @@ function updateNavState(activeId) {
     });
 }
 
-// ===== ADICIONADO: gatilho para abrir a sheet de canais tocando no título =====
-// Sem a bottom-nav, este é o único acionador da sheet no mobile.
-// (nodes.navItems acima fica como NodeList vazia agora que a nav saiu do HTML —
-// updateNavState() continua rodando sem erro, só não encontra nada para marcar,
-// o que é inofensivo.)
-nodes.title.style.cursor = 'pointer';
+// Tocar no título abre a sheet de canais (único acionador no mobile)
 nodes.title.addEventListener('click', () => {
+    tap();
     window.toggleChannels();
 });
 
@@ -172,24 +177,30 @@ async function loadChannels() {
 function renderChannels(channels) {
     nodes.channelList.innerHTML = '';
     nodes.hubGrid.innerHTML = '';
+    nodes.tunerTrack.innerHTML = '';
 
-    // Renderizar itens da bottom sheet e cards do hub
-    channels.forEach(c => {
-        // Item na Bottom Sheet
+    channels.forEach((c, idx) => {
+        const isActive = state.currentChannel === c.slug;
+        const chNumber = String(idx + 1).padStart(2, '0');
+
+        // --- Item na Bottom Sheet (com barras de sinal decorativas) ---
         const li = document.createElement('li');
-        li.className = `channel-item ${state.currentChannel === c.slug ? 'is-active' : ''}`;
-        li.onclick = () => switchChannel(c.slug);
-        li.innerHTML = `<div class="status-dot"></div><span>${c.nome}</span>`;
+        li.className = `channel-item ${isActive ? 'is-active' : ''}`;
+        li.onclick = () => { tap(); switchChannel(c.slug); };
+        li.innerHTML = `
+            <div class="status-dot"></div>
+            <span>${c.nome}</span>
+            <div class="signal-bars"><span></span><span></span><span></span><span></span></div>
+        `;
         nodes.channelList.appendChild(li);
 
-        // Card no Hub
+        // --- Card no Hub (prateleira de posters) ---
         const card = document.createElement('div');
         card.className = `hub-card ${c.slug === 'retro' ? 'is-retro' : ''}`;
-        card.onclick = () => switchChannel(c.slug);
+        card.onclick = () => { tap(); switchChannel(c.slug); };
         const poster = c.poster || `https://placehold.co/200x300/3c3836/ebdbb2?text=${c.nome}`;
 
         let badgeHtml = '';
-        // Assumimos que Canal Retro e canais com type 'live' mostram o badge "AO VIVO"
         if (c.slug === 'retro' || c.type === 'live') {
             badgeHtml = '<div class="badge">● AO VIVO</div>';
         }
@@ -204,6 +215,22 @@ function renderChannels(channels) {
             </div>
         `;
         nodes.hubGrid.appendChild(card);
+
+        // --- Botão no Dial Sintonizador (elemento-assinatura) ---
+        const tunerBtn = document.createElement('button');
+        tunerBtn.type = 'button';
+        tunerBtn.className = `tuner__ch ${isActive ? 'is-active' : ''}`;
+        tunerBtn.dataset.slug = c.slug;
+        tunerBtn.innerHTML = `
+            <span class="tuner__num">${chNumber}</span>
+            <span class="tuner__name">${c.nome}</span>
+        `;
+        tunerBtn.onclick = () => { tap(); switchChannel(c.slug); };
+        nodes.tunerTrack.appendChild(tunerBtn);
+
+        if (isActive) {
+            tunerBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
     });
 }
 
@@ -230,7 +257,7 @@ async function sync() {
         } else {
             // Sincronia leve
             if (isTranscoded) {
-                // Para transcoficação, o currentTime do player é relativo ao início do stream enviado
+                // Para transcodificação, o currentTime do player é relativo ao início do stream enviado
                 // Não fazemos busca automática pois quebraria o pipe do FFmpeg
             } else {
                 if (Math.abs(nodes.player.currentTime - data.seek_segundos) > 2) {
@@ -246,7 +273,7 @@ async function sync() {
 function updateUI(data) {
     if (state.currentChannel === 'retro') {
         const faixa = data.faixa_atual;
-        let badgeColorVar = '--fg'; // Default fallback
+        let badgeColorVar = '--fg';
 
         switch (faixa) {
             case 'manhã':
@@ -262,7 +289,7 @@ function updateUI(data) {
                 badgeColorVar = '--purple';
                 break;
             default:
-                badgeColorVar = '--gray'; // Cor padrão para faixas desconhecidas
+                badgeColorVar = '--gray';
         }
 
         nodes.badge.innerText = faixa ? faixa.toUpperCase() : '';
@@ -278,13 +305,12 @@ function updateUI(data) {
         nodes.next.innerText = data.proximo ? `A seguir: ${data.proximo.nome}` : '';
 
     } else {
-        // Para canais de série, o badge de faixa horária não se aplica
         nodes.badge.innerText = '';
         nodes.badge.style.backgroundColor = '';
 
         nodes.title.innerText = data.serie.nome;
         nodes.subtitle.innerText = `T${data.episodio.temporada} E${data.episodio.numero} - ${data.episodio.titulo}`;
-        nodes.next.innerText = ''; // Não há 'próximo' genérico para séries aqui
+        nodes.next.innerText = '';
     }
     showOverlay();
 }
@@ -307,7 +333,7 @@ async function switchChannel(slug) {
     state.currentChannel = slug;
     state.currentItemId = null;
 
-    showLive(); // Isso provavelmente leva ao hub ou ao player
+    showLive();
     await sync();
 
     // Inicia animação CRT Power On
@@ -318,12 +344,8 @@ async function switchChannel(slug) {
         container.classList.remove('is-switching-in');
     }, { once: true });
 
-    // Feedback visual imediato na lista
-    document.querySelectorAll('.channel-item').forEach(el => {
-        // Removida a lógica baseada em innerText que é frágil e propensa a erros de tradução/espaço
-        // Em vez disso, a classe 'is-active' será aplicada no renderChannels e na inicialização
-    });
-    loadChannels(); // Recarregar canais para atualizar o estado ativo na lista
+    // Recarrega canais para atualizar o estado ativo na lista, hub e dial
+    loadChannels();
 }
 
 window.switchChannel = switchChannel;
