@@ -8,11 +8,17 @@ export interface CanalConfig {
     series: {
         [key: string]: SerieConfig;
     };
+    filmes: FilmeCatalogoConfig;
     bumpers: {
         [key: string]: BumperConfig;
     };
     chamadas_path: string;
     admin_password_hash: string;
+}
+
+export interface FilmeCatalogoConfig {
+    pasta: string;
+    faixas: string[];
 }
 
 export interface SerieConfig {
@@ -54,6 +60,18 @@ export interface BumperEntry {
     segmentos?: { inicio: number; fim: number; label: string }[]; // como JSON no banco de dados
 }
 
+export interface FilmeEntry {
+    id?: number;
+    titulo: string;
+    sinopse: string;
+    caminho_arquivo: string;
+    thumb_path: string;
+    duracao_segundos: number;
+    faixas_permitidas: string[]; // as JSON in DB
+    ultima_exibicao: number;
+    total_exibicoes: number;
+}
+
 export interface ChamadaEntry {
     id?: number;
     slug_atual?: string;
@@ -61,3 +79,4 @@ export interface ChamadaEntry {
     caminho_arquivo: string;
     duracao_segundos: number;
 }
+

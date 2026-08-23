@@ -10,6 +10,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import { CanalConfig } from './types';
 import { scanMedia } from './services/scanner';
 import { Scheduler } from './services/scheduler';
+import { MovieScheduler } from './services/movie-scheduler';
 import { SeriesScheduler } from './services/series-scheduler';
 
 const configPath = path.join(__dirname, '../canal.config.json');
@@ -17,16 +18,23 @@ let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
 
 const dbPath = path.join(__dirname, '../data/canalretro.db');
 const db = new Database(dbPath);
+// WAL: leitores e escritores não se bloqueiam mutuamente. busy_timeout: se
+// mesmo assim colidir com outro processo escrevendo (ex: script do TMDB
+// rodando junto), espera em vez de estourar erro na hora e derrubar o server.
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
 
 const server = fastify({ logger: true });
 
 // Schedulers
 const scheduler = new Scheduler(config);
+const movieScheduler = new MovieScheduler(config);
 const seriesScheduler = new SeriesScheduler(config);
 
 // Run schedulers every 5 seconds
 setInterval(() => {
     scheduler.run().catch(console.error);
+    movieScheduler.run().catch(console.error);
     seriesScheduler.run().catch(console.error);
 }, 5000);
 
@@ -51,14 +59,16 @@ function isNative(filePath: string): boolean {
 // API: Now Playing (Modo 1)
 server.get('/api/now', async (request, reply) => {
     const now = Date.now();
-    const current = db.prepare("SELECT * FROM schedule WHERE start_time <= ? AND end_time > ?").get(now, now) as any;
+    // canal = 'retro': a tabela schedule agora é compartilhada com os canais
+    // 'filmes' e 'dormir' — sem esse filtro, um item deles poderia vazar aqui.
+    const current = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time <= ? AND end_time > ?").get(now, now) as any;
 
     if (!current) {
         return { error: 'Nothing playing' };
     }
 
     const mediaInfo = current.media_id ? db.prepare("SELECT * FROM media WHERE id = ?").get(current.media_id) as any : null;
-    const next = db.prepare("SELECT * FROM schedule WHERE start_time >= ? ORDER BY start_time ASC LIMIT 1").get(current.end_time) as any;
+    const next = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(current.end_time) as any;
     
     let serie = null;
     let episodio = null;
@@ -90,9 +100,14 @@ server.get('/api/now', async (request, reply) => {
     };
 });
 
-// API: Series Channel Now (Modo 2)
+// API: Series Channel Now (Modo 2) — e também Filmes/Dormir (canais lineares na tabela schedule)
 server.get('/api/canal/:slug/now', async (request, reply) => {
     const { slug } = request.params as { slug: string };
+
+    if (slug === 'filmes' || slug === 'dormir') {
+        return getLinearNow(slug);
+    }
+
     const now = Date.now();
     const channel = db.prepare("SELECT * FROM serie_channels WHERE slug_serie = ?").get(slug) as any;
 
@@ -123,6 +138,45 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
     };
 });
 
+// Canais lineares que usam a tabela `schedule` mas não são o Retro: 'filmes'
+// (mesma engine de blocos+bumpers, catálogo diferente) e 'dormir' (um item
+// só, escolhido manualmente, sem fila e sem próximo).
+async function getLinearNow(canal: string) {
+    const now = Date.now();
+    const current = db.prepare("SELECT * FROM schedule WHERE canal = ? AND start_time <= ? AND end_time > ?").get(canal, now, now) as any;
+
+    if (!current) {
+        return { error: 'Nothing playing' };
+    }
+
+    let info: any = null;
+    if (current.media_id) {
+        info = (canal === 'filmes' || current.tipo === 'filme')
+            ? db.prepare("SELECT * FROM filmes WHERE id = ?").get(current.media_id)
+            : db.prepare("SELECT * FROM media WHERE id = ?").get(current.media_id);
+    }
+
+    // Modo dormir nunca tem "próximo" — é só o item escolhido, sem continuação.
+    const next = canal === 'dormir'
+        ? null
+        : db.prepare("SELECT * FROM schedule WHERE canal = ? AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(canal, current.end_time) as any;
+
+    const seek = (now - current.start_time) / 1000 + current.seek_inicio;
+    const caminho = isNative(current.caminho_arquivo) ? `/stream/${current.id}` : `/stream/${current.id}?t=${seek}`;
+
+    return {
+        item_id: current.id,
+        tipo: current.tipo,
+        caminho,
+        seek_segundos: seek,
+        duracao_restante: (current.end_time - now) / 1000,
+        serie: info ? { nome: info.titulo, thumb: info.thumb_path } : null,
+        episodio: info ? { titulo: info.titulo, sinopse: info.sinopse } : null,
+        proximo: next ? { tipo: next.tipo, nome: next.tipo === 'filme' ? 'Filme' : (next.tipo === 'bumper' ? 'Comercial' : next.tipo) } : null,
+        faixa_atual: current.faixa_horaria
+    };
+}
+
 // API: List Channels
 server.get('/api/canais', async () => {
     const channels = Object.entries(config.series).map(([slug, s]) => ({
@@ -133,6 +187,7 @@ server.get('/api/canais', async () => {
 
     return [
         { slug: 'retro', nome: 'Canal Retro', type: 'retro', poster: '/assets/images/retro-poster.jpg' },
+        { slug: 'filmes', nome: 'Canal Filmes', type: 'retro', poster: '/assets/images/filme-poster.jpg' },
         ...channels
     ];
 });
@@ -179,9 +234,9 @@ const warmedFiles = new Map<string, fs.ReadStream>();
 
 setInterval(() => {
     const now = Date.now();
-    const current = db.prepare("SELECT * FROM schedule WHERE start_time <= ? AND end_time > ?").get(now, now) as any;
+    const current = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time <= ? AND end_time > ?").get(now, now) as any;
     if (current && (current.end_time - now) < 30000) {
-        const next = db.prepare("SELECT * FROM schedule WHERE start_time >= ? ORDER BY start_time ASC LIMIT 1").get(current.end_time) as any;
+        const next = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(current.end_time) as any;
         if (next && !warmedFiles.has(next.caminho_arquivo)) {
             console.log(`Warming up next file: ${next.caminho_arquivo}`);
             const stream = fs.createReadStream(next.caminho_arquivo, { start: 0, end: 1024 }); // Just touch it
@@ -208,7 +263,13 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
             const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
             const chunksize = (end - start) + 1;
             const file = fs.createReadStream(filePath, { start, end });
-            
+
+            // Fecha o file descriptor se o cliente desconectar/trocar de canal
+            // no meio do stream (ex: skip rápido), evitando handles pendurados.
+            request.raw.on('close', () => {
+                if (!file.destroyed) file.destroy();
+            });
+
             const head = {
                 'Content-Range': `bytes ${start}-${end}/${fileSize}`,
                 'Accept-Ranges': 'bytes',
@@ -223,12 +284,18 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
                 'Content-Type': 'video/mp4',
             };
             reply.code(200).headers(head);
-            return reply.send(fs.createReadStream(filePath));
+            const file = fs.createReadStream(filePath);
+            request.raw.on('close', () => {
+                if (!file.destroyed) file.destroy();
+            });
+            return reply.send(file);
         }
     } else {
         // Non-native format (AVI, MKV, etc) -> Transcode on the fly
         console.log(`Transcoding on-the-fly: ${path.basename(filePath)} from ${startTime}s`);
-        
+
+        let finished = false;
+
         const command = ffmpeg(filePath)
             .seekInput(startTime)
             .format('mp4')
@@ -247,7 +314,23 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
                     return; // Ignore expected terminations
                 }
                 console.error('FFmpeg Error:', err.message);
-            });
+            })
+            .on('end', () => { finished = true; });
+
+        // CRÍTICO: mata o processo FFmpeg quando o cliente desconecta
+        // (troca de canal, skip, fechar app). Sem isso, cada skip rápido
+        // deixa um processo FFmpeg órfão rodando indefinidamente no servidor,
+        // consumindo CPU/RAM e degradando o stream de todo mundo até travar.
+        request.raw.on('close', () => {
+            if (!finished) {
+                try {
+                    command.kill('SIGKILL');
+                    console.log(`FFmpeg killed (client disconnected): ${path.basename(filePath)}`);
+                } catch {
+                    // processo já pode ter terminado, ignora
+                }
+            }
+        });
 
         reply.headers({
             'Content-Type': 'video/mp4',
@@ -317,19 +400,35 @@ server.post('/api/admin/config', async (request, reply) => {
 server.post('/api/skip', async (request, reply) => {
     const { channel } = request.body as { channel: string };
 
-    if (channel === 'retro') {
-        // Skip para o canal Retro (principal)
+    if (channel === 'retro' || channel === 'filmes') {
+        // Skip para um canal linear (Retro ou Filmes) — mesma lógica pros dois,
+        // só troca qual scheduler é reacionado depois.
         const now = Date.now();
-        const current = db.prepare("SELECT id, start_time, end_time FROM schedule WHERE start_time <= ? AND end_time > ?").get(now, now) as any;
+        const current = db.prepare("SELECT id, start_time, end_time FROM schedule WHERE canal = ? AND start_time <= ? AND end_time > ?").get(channel, now, now) as any;
 
         if (current) {
             db.prepare("UPDATE schedule SET end_time = ? WHERE id = ?").run(now, current.id);
-            console.log(`Skipped item ${current.id} on retro channel.`);
-            // Forçar re-execução dos schedulers para o próximo item entrar imediatamente
-            scheduler.run().catch(console.error);
+
+            // Os itens já enfileirados depois deste continuam com o horário
+            // de início antigo (calculado como se o item atual fosse tocar
+            // até o fim original). Só encurtar o end_time cria um buraco real
+            // na agenda até o horário em que o próximo item JÁ estava
+            // programado pra começar — em filmes (blocos longos) isso pode
+            // ser minutos de "sem sinal". Apaga a fila restante e deixa o
+            // scheduler recriar do zero a partir de agora, sem buraco.
+            db.prepare("DELETE FROM schedule WHERE canal = ? AND status = 'queued' AND id != ?").run(channel, current.id);
+
+            console.log(`Skipped item ${current.id} on ${channel} channel.`);
+            try {
+                await (channel === 'retro' ? scheduler : movieScheduler).run();
+            } catch (err) {
+                console.error(`Erro ao reagendar ${channel} após skip:`, err);
+            }
         } else {
-            return reply.status(404).send({ error: 'No item currently playing on retro channel.' });
+            return reply.status(404).send({ error: `No item currently playing on ${channel} channel.` });
         }
+    } else if (channel === 'dormir') {
+        return reply.status(400).send({ error: 'Modo Dormir não pode ser pulado — é só o item escolhido.' });
     } else {
         // Skip para um canal de série
         const serieChannel = db.prepare("SELECT * FROM serie_channels WHERE slug_serie = ?").get(channel) as any;
@@ -344,6 +443,56 @@ server.post('/api/skip', async (request, reply) => {
         // Forçar re-execução dos schedulers para o próximo item entrar imediatamente
         seriesScheduler.run().catch(console.error);
     }
+
+    return { success: true };
+});
+
+// API: Modo Dormir — catálogo pra escolher e início da sessão única
+server.get('/api/sono/catalogo', async () => {
+    const filmes = db.prepare("SELECT id, titulo, thumb_path, duracao_segundos FROM filmes ORDER BY titulo ASC").all() as any[];
+    const episodios = db.prepare("SELECT id, slug_serie, temporada, episodio, titulo, thumb_path, duracao_segundos FROM media ORDER BY slug_serie, temporada, episodio").all() as any[];
+
+    return {
+        filmes: filmes.map(f => ({
+            id: f.id, tipo: 'filme', titulo: f.titulo,
+            thumb: f.thumb_path, duracao_segundos: f.duracao_segundos
+        })),
+        // Campos separados (slug/nome/temporada/episodio) em vez de um texto
+        // pronto — o front agrupa por série e ordena por T/E a partir daqui.
+        episodios: episodios.map(e => ({
+            id: e.id, tipo: 'episodio', titulo: e.titulo,
+            slug_serie: e.slug_serie,
+            nome_serie: config.series[e.slug_serie]?.nome || e.slug_serie,
+            temporada: e.temporada, episodio: e.episodio,
+            thumb: e.thumb_path || `/poster/${e.slug_serie}`,
+            duracao_segundos: e.duracao_segundos
+        }))
+    };
+});
+
+server.post('/api/sono/iniciar', async (request, reply) => {
+    const { tipo, id } = request.body as { tipo: 'filme' | 'episodio', id: number };
+
+    const item = tipo === 'filme'
+        ? db.prepare("SELECT * FROM filmes WHERE id = ?").get(id) as any
+        : db.prepare("SELECT * FROM media WHERE id = ?").get(id) as any;
+
+    if (!item) return reply.status(404).send({ error: 'Conteúdo não encontrado.' });
+
+    // Só um item por vez no modo dormir — limpa qualquer sessão anterior,
+    // sem fila e sem continuação automática.
+    db.prepare("DELETE FROM schedule WHERE canal = 'dormir'").run();
+
+    const now = Date.now();
+    db.prepare(`
+        INSERT INTO schedule (bloco_id, tipo, media_id, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
+        VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'queued', NULL, 1, 'dormir')
+    `).run(
+        `dormir_${now}`,
+        tipo === 'filme' ? 'filme' : 'episodio_completo',
+        item.id, item.caminho_arquivo, item.duracao_segundos,
+        now, now + item.duracao_segundos * 1000
+    );
 
     return { success: true };
 });
@@ -368,3 +517,4 @@ const start = async () => {
 };
 
 start();
+

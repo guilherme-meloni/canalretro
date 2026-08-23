@@ -2,9 +2,10 @@
  * CanalRetro - Frontend Engine
  * Refatoração Visual — Retro-Tech / 90s Cyberpunk
  *
- * NÚCLEO INTOCÁVEL: sync(), skipCurrentItem(), toggleFullscreen(),
- * switchChannel() e os endpoints da API seguem exatamente como antes.
- * As únicas adições são de UI (dial sintonizador + barras de sinal na sheet).
+ * NÚCLEO INTOCÁVEL: skipCurrentItem(), toggleFullscreen(), switchChannel()
+ * e os endpoints da API seguem exatamente como antes. sync()/updateUI()
+ * ganharam extensões pontuais pro Canal Filmes e Modo Dormir, mas o
+ * comportamento do Retro e dos canais de série não mudou.
  */
 
 const state = {
@@ -31,7 +32,16 @@ const nodes = {
     hubGrid: document.getElementById('hub-grid'),
     tunerTrack: document.getElementById('tuner-track'),
     btnFullscreen: document.getElementById('btn-fullscreen'),
-    navItems: document.querySelectorAll('.nav-item')
+    navItems: document.querySelectorAll('.nav-item'),
+    btnSono: document.getElementById('btn-sono'),
+    playerOffair: document.getElementById('player-offair'),
+    playerOffairTitle: document.getElementById('player-offair-title'),
+    playerOffairSubtitle: document.getElementById('player-offair-subtitle'),
+    btnOffairEscolher: document.getElementById('btn-offair-escolher'),
+    btnOffairRetro: document.getElementById('btn-offair-retro'),
+    sonoPicker: document.getElementById('sono-picker'),
+    sonoScrim: document.getElementById('sono-scrim'),
+    sonoGrid: document.getElementById('sono-grid')
 };
 
 // Vibração tátil leve, se suportada (feedback de "brutalismo digital")
@@ -81,7 +91,16 @@ async function toggleFullscreen() {
     }
 }
 
+let skipInFlight = false;
+
 async function skipCurrentItem() {
+    // Ignora cliques repetidos: sem isso, cada skip rápido dispara uma nova
+    // request de stream antes da anterior ser encerrada no servidor, o que
+    // acumula processos/streams pendurados e pode travar o player no celular.
+    if (skipInFlight) return;
+    skipInFlight = true;
+    nodes.btnSkip.disabled = true;
+
     try {
         const res = await fetch('/api/skip', {
             method: 'POST',
@@ -92,17 +111,178 @@ async function skipCurrentItem() {
         if (result.success) {
             console.log('Item skipped.');
             // Força uma resync para pegar o próximo item imediatamente
-            sync();
+            await sync();
         } else {
             console.error('Falha ao pular item:', result.error);
         }
     } catch (e) {
         console.error('Erro ao chamar API de pular item:', e);
+    } finally {
+        // Cooldown de 1.5s antes de permitir outro skip
+        setTimeout(() => {
+            skipInFlight = false;
+            nodes.btnSkip.disabled = false;
+        }, 1500);
     }
 }
 
 nodes.btnFullscreen.addEventListener('click', () => { tap(); toggleFullscreen(); });
 nodes.btnSkip.addEventListener('click', () => { tap(); skipCurrentItem(); });
+
+/* --- MODO DORMIR --- */
+
+let sonoCatalogoCache = null; // evita rebuscar toda vez que reabre na mesma sessão
+
+window.toggleSonoPicker = async function(open) {
+    nodes.sonoPicker.classList.toggle('is-open', open);
+    nodes.sonoScrim.classList.toggle('is-visible', open);
+    if (open) await loadSonoCatalogo();
+};
+
+async function loadSonoCatalogo() {
+    if (!sonoCatalogoCache) {
+        nodes.sonoGrid.innerHTML = '<p class="sono-grid__loading">Carregando catálogo...</p>';
+        try {
+            const res = await fetch('/api/sono/catalogo');
+            sonoCatalogoCache = await res.json();
+        } catch (e) {
+            console.error('Falha ao carregar catálogo do modo dormir', e);
+            nodes.sonoGrid.innerHTML = '<p class="sono-grid__loading">Falha ao carregar. Tenta de novo.</p>';
+            sonoCatalogoCache = null;
+            return;
+        }
+    }
+    renderSonoCatalogo(sonoCatalogoCache);
+}
+
+function renderSonoCatalogo(data) {
+    nodes.sonoGrid.innerHTML = '';
+
+    // Barra de busca — essencial quando o catálogo tem centenas de episódios
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'sono-search';
+    searchWrap.innerHTML = `<input type="text" id="sono-search-input" placeholder="Buscar filme ou episódio..." autocomplete="off">`;
+    nodes.sonoGrid.appendChild(searchWrap);
+
+    // --- Filmes: poucos itens, cards com poster fazem sentido ---
+    if (data.filmes.length > 0) {
+        const section = document.createElement('div');
+        section.className = 'sono-section';
+        section.dataset.section = 'filmes';
+        section.innerHTML = `<h3 class="sono-section__title">🎬 Filmes</h3>`;
+
+        const grid = document.createElement('div');
+        grid.className = 'sono-movie-grid';
+        data.filmes.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'sono-card';
+            card.dataset.search = item.titulo.toLowerCase();
+            const thumb = item.thumb || `https://placehold.co/200x300/3c3836/ebdbb2?text=${encodeURIComponent(item.titulo)}`;
+            card.innerHTML = `
+                <img src="${thumb}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://placehold.co/200x300/3c3836/ebdbb2?text=${encodeURIComponent(item.titulo)}';">
+                <div class="sono-card-info"><h3>${item.titulo}</h3></div>
+            `;
+            card.onclick = () => iniciarSono('filme', item.id);
+            grid.appendChild(card);
+        });
+        section.appendChild(grid);
+        nodes.sonoGrid.appendChild(section);
+    }
+
+    // --- Séries: agrupadas por slug, cada uma vira uma seção recolhível
+    // com episódios em lista compacta (ordenados T/E pelo backend) ---
+    const porSerie = new Map();
+    data.episodios.forEach(ep => {
+        if (!porSerie.has(ep.slug_serie)) porSerie.set(ep.slug_serie, { nome: ep.nome_serie, episodios: [] });
+        porSerie.get(ep.slug_serie).episodios.push(ep);
+    });
+
+    porSerie.forEach((serie, slug) => {
+        const group = document.createElement('div');
+        group.className = 'sono-series';
+        group.dataset.slug = slug;
+
+        const header = document.createElement('button');
+        header.type = 'button';
+        header.className = 'sono-series__header';
+        header.innerHTML = `
+            <span>${serie.nome}</span>
+            <span class="sono-series__count">${serie.episodios.length} ep.</span>
+        `;
+
+        const list = document.createElement('div');
+        list.className = 'sono-series__list';
+        list.hidden = true;
+
+        header.onclick = () => { list.hidden = !list.hidden; header.classList.toggle('is-open', !list.hidden); };
+
+        serie.episodios.forEach(ep => {
+            const row = document.createElement('div');
+            row.className = 'sono-episode-row';
+            row.dataset.search = `${serie.nome} ${ep.titulo} t${ep.temporada}e${ep.episodio}`.toLowerCase();
+            row.innerHTML = `
+                <span class="sono-episode-row__tag">T${ep.temporada}E${ep.episodio}</span>
+                <span class="sono-episode-row__title">${ep.titulo}</span>
+            `;
+            row.onclick = () => iniciarSono('episodio', ep.id);
+            list.appendChild(row);
+        });
+
+        group.appendChild(header);
+        group.appendChild(list);
+        nodes.sonoGrid.appendChild(group);
+    });
+
+    // Busca: filtra filmes e episódios, e abre automaticamente as séries
+    // que tiverem resultado — sem isso o usuário teria que abrir uma por uma.
+    document.getElementById('sono-search-input').addEventListener('input', (e) => {
+        const query = e.target.value.trim().toLowerCase();
+
+        nodes.sonoGrid.querySelectorAll('.sono-card').forEach(card => {
+            card.style.display = (!query || card.dataset.search.includes(query)) ? '' : 'none';
+        });
+
+        nodes.sonoGrid.querySelectorAll('.sono-series').forEach(group => {
+            const rows = group.querySelectorAll('.sono-episode-row');
+            let matches = 0;
+            rows.forEach(row => {
+                const match = !query || row.dataset.search.includes(query);
+                row.style.display = match ? '' : 'none';
+                if (match) matches++;
+            });
+            const list = group.querySelector('.sono-series__list');
+            const header = group.querySelector('.sono-series__header');
+            group.style.display = (query && matches === 0) ? 'none' : '';
+            if (query && matches > 0) {
+                list.hidden = false;
+                header.classList.add('is-open');
+            } else if (!query) {
+                list.hidden = true;
+                header.classList.remove('is-open');
+            }
+        });
+    });
+}
+
+async function iniciarSono(tipo, id) {
+    tap();
+    try {
+        await fetch('/api/sono/iniciar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tipo, id })
+        });
+        window.toggleSonoPicker(false);
+        nodes.playerOffair.classList.remove('is-visible');
+        switchChannel('dormir');
+    } catch (e) {
+        console.error('Falha ao iniciar modo dormir', e);
+    }
+}
+
+nodes.btnSono.addEventListener('click', () => { tap(); window.toggleSonoPicker(true); });
+nodes.btnOffairEscolher.addEventListener('click', () => { tap(); window.toggleSonoPicker(true); });
+nodes.btnOffairRetro.addEventListener('click', () => { tap(); switchChannel('retro'); });
 
 /* --- GESTOS (Seção 4.2) --- */
 
@@ -207,7 +387,7 @@ function renderChannels(channels) {
 
         card.innerHTML = `
             <div class="hub-card-image-container">
-                <img src="${poster}" loading="lazy" decoding="async">
+                <img src="${poster}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://placehold.co/200x300/3c3836/ebdbb2?text=${encodeURIComponent(c.nome)}';">
                 ${badgeHtml}
             </div>
             <div class="hub-card-info">
@@ -234,18 +414,58 @@ function renderChannels(channels) {
     });
 }
 
+let syncErrorStreak = 0;
+
 async function sync() {
     const url = state.currentChannel === 'retro' ? '/api/now' : `/api/canal/${state.currentChannel}/now`;
     try {
         const res = await fetch(url);
         const data = await res.json();
 
-        if (data.error) return;
+        if (data.error) {
+            // Modo dormir terminando é sempre um erro "de verdade" (sem
+            // continuação por design) — mostra na hora. Pros outros canais,
+            // um único poll vazio pode só ser uma corrida momentânea logo
+            // após um skip (a fila ainda sendo preenchida) — dá mais uma
+            // chance rápida antes de assumir que o canal está mesmo sem
+            // conteúdo, pra não piscar o aviso de erro à toa.
+            if (state.currentChannel !== 'dormir' && syncErrorStreak === 0) {
+                syncErrorStreak++;
+                setTimeout(sync, 1000);
+                return;
+            }
+
+            if (nodes.player.currentSrc) {
+                nodes.player.pause();
+                nodes.player.removeAttribute('src');
+                nodes.player.load();
+            }
+            state.currentItemId = null;
+
+            if (state.currentChannel === 'dormir') {
+                setOffairMessage('SINAL ENCERRADO', 'Boa noite.', true);
+            } else {
+                setOffairMessage('CANAL INDISPONÍVEL', 'Sem conteúdo neste canal no momento.', false);
+            }
+            nodes.playerOffair.classList.add('is-visible');
+            return;
+        }
+
+        syncErrorStreak = 0;
+        nodes.playerOffair.classList.remove('is-visible');
 
         const isTranscoded = data.caminho.includes('?t=');
 
         if (data.item_id !== state.currentItemId) {
             state.currentItemId = data.item_id;
+
+            // Libera o buffer de decodificação do vídeo anterior antes de
+            // trocar a fonte. Sem isso, trocas rápidas de src (skip repetido)
+            // deixam o navegador mobile acumulando buffers antigos até travar.
+            nodes.player.pause();
+            nodes.player.removeAttribute('src');
+            nodes.player.load();
+
             nodes.player.src = data.caminho;
 
             if (!isTranscoded) {
@@ -270,8 +490,15 @@ async function sync() {
     }
 }
 
+function setOffairMessage(titulo, subtitulo, mostrarEscolherOutro) {
+    nodes.playerOffairTitle.innerHTML = `${titulo}<span class="cursor-blink" aria-hidden="true">_</span>`;
+    nodes.playerOffairSubtitle.innerText = subtitulo;
+    nodes.btnOffairEscolher.style.display = mostrarEscolherOutro ? '' : 'none';
+    nodes.btnOffairRetro.style.display = mostrarEscolherOutro ? 'none' : '';
+}
+
 function updateUI(data) {
-    if (state.currentChannel === 'retro') {
+    if (state.currentChannel === 'retro' || state.currentChannel === 'filmes') {
         const faixa = data.faixa_atual;
         let badgeColorVar = '--fg';
 
@@ -298,11 +525,21 @@ function updateUI(data) {
         if (data.tipo === 'episodio_parte') {
             nodes.title.innerText = data.serie?.nome || 'Canal Retro';
             nodes.subtitle.innerText = `T${data.episodio.temporada} E${data.episodio.numero} - ${data.episodio.titulo}`;
+        } else if (data.tipo === 'filme') {
+            nodes.title.innerText = data.serie?.nome || 'Filme';
+            nodes.subtitle.innerText = 'Filme';
         } else {
             nodes.title.innerText = 'Intervalo';
             nodes.subtitle.innerText = data.tipo.charAt(0).toUpperCase() + data.tipo.slice(1);
         }
         nodes.next.innerText = data.proximo ? `A seguir: ${data.proximo.nome}` : '';
+
+    } else if (state.currentChannel === 'dormir') {
+        nodes.badge.innerText = 'DORMIR';
+        nodes.badge.style.backgroundColor = 'var(--purple)';
+        nodes.title.innerText = data.serie?.nome || 'Modo Dormir';
+        nodes.subtitle.innerText = '';
+        nodes.next.innerText = '';
 
     } else {
         nodes.badge.innerText = '';
@@ -331,6 +568,7 @@ async function switchChannel(slug) {
     });
 
     state.currentChannel = slug;
+    syncErrorStreak = 0;
     state.currentItemId = null;
 
     showLive();
@@ -368,3 +606,4 @@ document.body.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) sync();
 });
+

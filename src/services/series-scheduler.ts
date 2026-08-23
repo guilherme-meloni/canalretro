@@ -1,9 +1,12 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import { CanalConfig, MediaEntry } from '../types';
+import { secureRandomInt } from '../utils/random';
 
 const dbPath = path.join(__dirname, '../../data/canalretro.db');
 const db = new Database(dbPath);
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
 
 export class SeriesScheduler {
     private config: CanalConfig;
@@ -75,9 +78,9 @@ export class SeriesScheduler {
 
         if (ids.length === 0) return [];
 
-        // Fisher-Yates shuffle
+        // Fisher-Yates shuffle (entropia real do SO via crypto)
         for (let i = ids.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
+            const j = secureRandomInt(i + 1);
             [ids[i], ids[j]] = [ids[j]!, ids[i]!];
         }
 
@@ -92,3 +95,4 @@ export class SeriesScheduler {
         return ids;
     }
 }
+

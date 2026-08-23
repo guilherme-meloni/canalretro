@@ -2,9 +2,13 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import { CanalConfig, SerieConfig, MediaEntry, BumperEntry, ChamadaEntry } from '../types';
 import fs from 'fs';
+import { secureRandomInt } from '../utils/random';
+import { getCurrentFaixa, weightedSample, selectBumper } from './scheduling-utils';
 
 const dbPath = path.join(__dirname, '../../data/canalretro.db');
 const db = new Database(dbPath);
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
 
 export class Scheduler {
     private config: CanalConfig;
@@ -14,10 +18,12 @@ export class Scheduler {
     }
 
     public async run() {
-        // Cleanup old finished items
+        // Cleanup old finished items (global — cobre todos os canais)
         db.prepare("DELETE FROM schedule WHERE status = 'finished' AND end_time < ?").run(Date.now() - 3600000);
 
-        const queuedCount = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued'").get() as { count: number };
+        // Filtra por canal='retro': a tabela `schedule` agora é compartilhada
+        // com os canais 'filmes' e 'dormir', cada um com sua própria fila.
+        const queuedCount = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'retro'").get() as { count: number };
         
         if (queuedCount.count < 8) {
             await this.fillQueue();
@@ -37,18 +43,18 @@ export class Scheduler {
     }
 
     private async fillQueue() {
-        let lastItem = db.prepare("SELECT * FROM schedule ORDER BY end_time DESC LIMIT 1").get() as any;
+        let lastItem = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' ORDER BY end_time DESC LIMIT 1").get() as any;
         let startTime = lastItem ? lastItem.end_time : Date.now();
 
         while (true) {
-            const count = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued'").get() as { count: number };
+            const count = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'retro'").get() as { count: number };
             if (count.count >= 8) break;
 
             const nextBlock = await this.generateNextBlock(startTime);
             for (const item of nextBlock) {
                 db.prepare(`
-                    INSERT INTO schedule (bloco_id, tipo, media_id, slug_serie, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)
+                    INSERT INTO schedule (bloco_id, tipo, media_id, slug_serie, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'retro')
                 `).run(
                     item.bloco_id, item.tipo, item.media_id, item.slug_serie, item.caminho_arquivo,
                     item.seek_inicio, item.seek_fim, item.start_time, item.end_time,
@@ -60,7 +66,7 @@ export class Scheduler {
     }
 
     private async generateNextBlock(startTime: number): Promise<any[]> {
-        const faixa = this.getCurrentFaixa(startTime);
+        const faixa = getCurrentFaixa(this.config.faixas, startTime);
         const nextMedia = this.selectNextMedia(faixa);
 
         if (!nextMedia) {
@@ -82,7 +88,7 @@ export class Scheduler {
         currentStart += partDuration * 1000;
 
         // Bumper 1
-        const bumper1 = this.selectBumper(faixa, nextMedia.slug_serie);
+        const bumper1 = selectBumper(db, faixa, nextMedia.slug_serie);
         if (bumper1) {
             blockItems.push(this.createScheduleItem(bloco_id, 'bumper', bumper1, 0, bumper1.duracao_segundos, currentStart, faixa, 2));
             currentStart += bumper1.duracao_segundos * 1000;
@@ -93,7 +99,7 @@ export class Scheduler {
         currentStart += partDuration * 1000;
 
         // Bumper 2
-        const bumper2 = this.selectBumper(faixa, nextMedia.slug_serie);
+        const bumper2 = selectBumper(db, faixa, nextMedia.slug_serie);
         if (bumper2) {
             blockItems.push(this.createScheduleItem(bloco_id, 'bumper', bumper2, 0, bumper2.duracao_segundos, currentStart, faixa, 4));
             currentStart += bumper2.duracao_segundos * 1000;
@@ -111,7 +117,7 @@ export class Scheduler {
             currentStart += chamada.duracao_segundos * 1000;
         }
         
-        const genericBumper = this.selectBumper(faixa, null);
+        const genericBumper = selectBumper(db, faixa, null);
         if (genericBumper) {
             blockItems.push(this.createScheduleItem(bloco_id, 'bumper', genericBumper, 0, genericBumper.duracao_segundos, currentStart, faixa, 7));
             currentStart += genericBumper.duracao_segundos * 1000;
@@ -140,29 +146,6 @@ export class Scheduler {
             faixa_horaria: faixa,
             ordem_no_bloco: ordem
         };
-    }
-
-    private getCurrentFaixa(time: number): string {
-        const date = new Date(time);
-        const hours = date.getHours();
-        const minutes = date.getMinutes();
-        const timeStr = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
-
-        for (const [name, range] of Object.entries(this.config.faixas)) {
-            if (this.isTimeInRange(timeStr, range.inicio, range.fim)) {
-                return name;
-            }
-        }
-        return 'manha'; // fallback
-    }
-
-    private isTimeInRange(time: string, start: string, end: string): boolean {
-        if (start < end) {
-            return time >= start && time < end;
-        } else {
-            // Overnight range (e.g. 22:00 to 06:00)
-            return time >= start || time < end;
-        }
     }
 
     private selectNextMedia(faixa: string): MediaEntry | null {
@@ -199,7 +182,7 @@ export class Scheduler {
         });
 
         // Weighted Reservoir Sampling
-        return this.weightedSample(scored);
+        return weightedSample(scored);
     }
 
     private peekNextMedia(faixa: string, currentSlug: string): MediaEntry | null {
@@ -210,27 +193,7 @@ export class Scheduler {
             return faixas.includes(faixa) && m.slug_serie !== currentSlug;
         });
         if (candidates.length === 0) return null;
-        return candidates[Math.floor(Math.random() * candidates.length)];
-    }
-
-    private selectBumper(faixa: string, serieSlug: string | null): BumperEntry | null {
-        const allBumpers = db.prepare("SELECT * FROM bumpers").all() as any[];
-        const candidates = allBumpers.filter(b => {
-            const faixas = JSON.parse(b.faixas_permitidas);
-            return faixas.includes(faixa);
-        });
-
-        if (candidates.length === 0) return null;
-
-        const scored = candidates.map(b => {
-            let score = 10;
-            if (serieSlug && b.peso_serie_slug === serieSlug) {
-                score = 20; // Double weight for thematic bumpers
-            }
-            return { media: b, score };
-        });
-
-        return this.weightedSample(scored);
+        return candidates[secureRandomInt(candidates.length)];
     }
 
     private selectChamada(slug_atual: string, slug_proximo: string | undefined): ChamadaEntry | null {
@@ -251,16 +214,7 @@ export class Scheduler {
 
         if (chamadas.length === 0) return null; // Nenhuma chamada encontrada.
         // Seleciona aleatoriamente uma das chamadas encontradas.
-        return chamadas[Math.floor(Math.random() * chamadas.length)];
-    }
-
-    private weightedSample(items: { media: any, score: number }[]): any | null {
-        const totalScore = items.reduce((sum, item) => sum + item.score, 0);
-        let random = Math.random() * totalScore;
-        for (const item of items) {
-            random -= item.score;
-            if (random <= 0) return item.media;
-        }
-        return items[0]?.media || null;
+        return chamadas[secureRandomInt(chamadas.length)];
     }
 }
+

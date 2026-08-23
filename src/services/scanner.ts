@@ -2,10 +2,12 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 import ffmpeg from 'fluent-ffmpeg';
-import { CanalConfig, SerieConfig, BumperConfig } from '../types';
+import { CanalConfig, SerieConfig, BumperConfig, FilmeCatalogoConfig } from '../types';
 
 const dbPath = path.join(__dirname, '../../data/canalretro.db');
 const db = new Database(dbPath);
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
 
 export async function getFileDuration(filePath: string): Promise<number> {
     return new Promise((resolve, reject) => {
@@ -22,6 +24,11 @@ export async function scanMedia(config: CanalConfig) {
     // Scan Series
     for (const [slug, serie] of Object.entries(config.series)) {
         await scanSerie(slug, serie);
+    }
+
+    // Scan Filmes
+    if (config.filmes) {
+        await scanFilmes(config.filmes);
     }
 
     // Scan Bumpers
@@ -95,6 +102,57 @@ async function scanSerie(slug: string, config: SerieConfig) {
             console.log(`Added episode: ${slug} S${temporada}E${episodio}`);
         } catch (err) {
             console.error(`Error probing file ${file}:`, err);
+        }
+    }
+}
+
+async function scanFilmes(config: FilmeCatalogoConfig) {
+    if (!fs.existsSync(config.pasta)) {
+        console.warn(`Pasta de filmes não encontrada: ${config.pasta}`);
+        return;
+    }
+
+    const files = getAllFiles(config.pasta);
+    for (const file of files) {
+        if (!isMediaFile(file)) continue;
+
+        const existing = db.prepare('SELECT id, faixas_permitidas FROM filmes WHERE caminho_arquivo = ?').get(file) as any;
+        if (existing) {
+            const currentFaixas = JSON.parse(existing.faixas_permitidas);
+            if (JSON.stringify(currentFaixas) !== JSON.stringify(config.faixas)) {
+                db.prepare('UPDATE filmes SET faixas_permitidas = ? WHERE id = ?').run(JSON.stringify(config.faixas), existing.id);
+                console.log(`Updated faixas for filme: ${path.basename(file)}`);
+            }
+            continue;
+        }
+
+        try {
+            const duration = await getFileDuration(file);
+            let titulo = path.basename(file, path.extname(file));
+            let sinopse = '';
+            let thumb_path = '';
+
+            // Metadados opcionais por filme, mesma pasta do arquivo
+            const infoPath = path.join(path.dirname(file), 'filme-info.json');
+            if (fs.existsSync(infoPath)) {
+                try {
+                    const info = JSON.parse(fs.readFileSync(infoPath, 'utf-8'));
+                    titulo = info.titulo || titulo;
+                    sinopse = info.sinopse || '';
+                    thumb_path = info.thumb_path || '';
+                } catch (e) {
+                    console.error(`Erro lendo filme-info.json para ${file}`, e);
+                }
+            }
+
+            db.prepare(`
+                INSERT INTO filmes (titulo, sinopse, caminho_arquivo, thumb_path, duracao_segundos, faixas_permitidas)
+                VALUES (?, ?, ?, ?, ?, ?)
+            `).run(titulo, sinopse, file, thumb_path, duration, JSON.stringify(config.faixas));
+
+            console.log(`Filme adicionado: ${titulo}`);
+        } catch (err) {
+            console.error(`Erro ao processar filme ${file}:`, err);
         }
     }
 }
@@ -204,3 +262,4 @@ function isMediaFile(file: string): boolean {
     const ext = path.extname(file).toLowerCase();
     return ['.mp4', '.mkv', '.avi', '.mov', '.ts'].includes(ext);
 }
+
