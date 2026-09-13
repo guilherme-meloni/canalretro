@@ -54,12 +54,26 @@ async function scanSerie(slug: string, config: SerieConfig) {
     for (const file of files) {
         if (!isMediaFile(file)) continue;
 
-        // Regex S(\d+)E(\d+)
-        const match = file.match(/S(\d+)E(\d+)/i);
-        if (!match) continue;
+        // Padrão principal: S01E01. Se não achar, tenta um fallback pra
+        // coleções numeradas "soltas" (ex: "Gumball 01 - ...",
+        // "000 Pica Pau - ...") — trata como temporada única (T1), pegando
+        // o primeiro número que aparecer no nome do arquivo como episódio.
+        // Sem isso, arquivos nesse formato eram simplesmente ignorados.
+        let temporada: number;
+        let episodio: number;
 
-        const temporada = parseInt(match[1]);
-        const episodio = parseInt(match[2]);
+        const match = file.match(/S(\d+)E(\d+)/i);
+        if (match) {
+            temporada = parseInt(match[1]);
+            episodio = parseInt(match[2]);
+        } else {
+            const baseName = path.basename(file);
+            const flat = baseName.match(/(\d{1,4})/);
+            if (!flat) continue; // nenhum número identificável, aí sim pula
+
+            temporada = 1;
+            episodio = parseInt(flat[1]);
+        }
 
         const existing = db.prepare('SELECT id, faixas_permitidas FROM media WHERE caminho_arquivo = ?').get(file) as any;
         if (existing) {
