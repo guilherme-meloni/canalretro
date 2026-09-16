@@ -8,8 +8,23 @@
  * comportamento do Retro e dos canais de série não mudou.
  */
 
+const LOCALSTORAGE_ULTIMO_CANAL = 'canalretro_ultimo_canal';
+
+// Restaura o último canal escolhido nesse dispositivo. Modo dormir nunca é
+// lembrado aqui — é uma sessão avulsa, não uma escolha de canal permanente;
+// se fosse restaurado, o app sempre abriria numa fila que já pode ter
+// acabado, mostrando a tela de "sinal encerrado" sem motivo.
+function getUltimoCanalSalvo() {
+    try {
+        const salvo = localStorage.getItem(LOCALSTORAGE_ULTIMO_CANAL);
+        return (salvo && salvo !== 'dormir') ? salvo : 'retro';
+    } catch (e) {
+        return 'retro'; // localStorage pode falhar (modo privado, etc.) — cai pro padrão
+    }
+}
+
 const state = {
-    currentChannel: 'retro',
+    currentChannel: getUltimoCanalSalvo(),
     currentItemId: null,
     isHubOpen: false,
     isSheetOpen: false,
@@ -41,7 +56,10 @@ const nodes = {
     btnOffairRetro: document.getElementById('btn-offair-retro'),
     sonoPicker: document.getElementById('sono-picker'),
     sonoScrim: document.getElementById('sono-scrim'),
-    sonoGrid: document.getElementById('sono-grid')
+    sonoGrid: document.getElementById('sono-grid'),
+    sonoSelectionBar: document.getElementById('sono-selection-bar'),
+    sonoSelectionChips: document.getElementById('sono-selection-chips'),
+    btnSonoComecar: document.getElementById('btn-sono-comecar')
 };
 
 // Vibração tátil leve, se suportada (feedback de "brutalismo digital")
@@ -132,11 +150,17 @@ nodes.btnSkip.addEventListener('click', () => { tap(); skipCurrentItem(); });
 /* --- MODO DORMIR --- */
 
 let sonoCatalogoCache = null; // evita rebuscar toda vez que reabre na mesma sessão
+let sonoSelecionados = []; // { tipo, id, titulo, key } — máximo 5, na ordem escolhida
+const SONO_MAX_ITENS = 5;
 
 window.toggleSonoPicker = async function(open) {
     nodes.sonoPicker.classList.toggle('is-open', open);
     nodes.sonoScrim.classList.toggle('is-visible', open);
-    if (open) await loadSonoCatalogo();
+    if (open) {
+        sonoSelecionados = [];
+        await loadSonoCatalogo();
+        atualizarBarraSelecao();
+    }
 };
 
 async function loadSonoCatalogo() {
@@ -177,12 +201,14 @@ function renderSonoCatalogo(data) {
             const card = document.createElement('div');
             card.className = 'sono-card';
             card.dataset.search = item.titulo.toLowerCase();
+            card.dataset.sonoKey = `filme-${item.id}`;
             const thumb = item.thumb || `https://placehold.co/200x300/3c3836/ebdbb2?text=${encodeURIComponent(item.titulo)}`;
             card.innerHTML = `
                 <img src="${thumb}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://placehold.co/200x300/3c3836/ebdbb2?text=${encodeURIComponent(item.titulo)}';">
+                <div class="sono-card-check" aria-hidden="true">✓</div>
                 <div class="sono-card-info"><h3>${item.titulo}</h3></div>
             `;
-            card.onclick = () => iniciarSono('filme', item.id);
+            card.onclick = () => toggleSonoSelecao('filme', item.id, item.titulo, card);
             grid.appendChild(card);
         });
         section.appendChild(grid);
@@ -220,11 +246,13 @@ function renderSonoCatalogo(data) {
             const row = document.createElement('div');
             row.className = 'sono-episode-row';
             row.dataset.search = `${serie.nome} ${ep.titulo} t${ep.temporada}e${ep.episodio}`.toLowerCase();
+            row.dataset.sonoKey = `episodio-${ep.id}`;
             row.innerHTML = `
+                <span class="sono-episode-row__check" aria-hidden="true"></span>
                 <span class="sono-episode-row__tag">T${ep.temporada}E${ep.episodio}</span>
                 <span class="sono-episode-row__title">${ep.titulo}</span>
             `;
-            row.onclick = () => iniciarSono('episodio', ep.id);
+            row.onclick = () => toggleSonoSelecao('episodio', ep.id, `${serie.nome} — T${ep.temporada}E${ep.episodio}`, row);
             list.appendChild(row);
         });
 
@@ -264,23 +292,87 @@ function renderSonoCatalogo(data) {
     });
 }
 
-async function iniciarSono(tipo, id) {
+function toggleSonoSelecao(tipo, id, titulo, el) {
+    const key = `${tipo}-${id}`;
+    const idx = sonoSelecionados.findIndex(s => s.key === key);
+
+    if (idx !== -1) {
+        sonoSelecionados.splice(idx, 1);
+        el.classList.remove('is-selected');
+    } else {
+        if (sonoSelecionados.length >= SONO_MAX_ITENS) {
+            tap();
+            return; // no limite — o botão "Começar" já mostra a contagem cheia
+        }
+        sonoSelecionados.push({ tipo, id, titulo, key });
+        el.classList.add('is-selected');
+    }
+
     tap();
+    atualizarBarraSelecao();
+}
+
+function atualizarBarraSelecao() {
+    const total = sonoSelecionados.length;
+    nodes.sonoSelectionBar.hidden = total === 0;
+
+    nodes.sonoSelectionChips.innerHTML = sonoSelecionados.map((item, i) => `
+        <span class="sono-chip">
+            ${item.titulo}
+            <button type="button" class="sono-chip__remove" data-idx="${i}" aria-label="Remover">×</button>
+        </span>
+    `).join('');
+
+    nodes.sonoSelectionChips.querySelectorAll('.sono-chip__remove').forEach(btn => {
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            const item = sonoSelecionados[parseInt(btn.dataset.idx, 10)];
+            sonoSelecionados = sonoSelecionados.filter(s => s.key !== item.key);
+            atualizarBarraSelecao();
+            renderSonoCatalogo(sonoCatalogoCache); // re-renderiza pra tirar o check visual certinho
+            reaplicarSelecaoVisual();
+        };
+    });
+
+    nodes.btnSonoComecar.disabled = total === 0;
+    nodes.btnSonoComecar.textContent = total > 0 ? `Começar (${total})` : 'Começar';
+}
+
+// Depois de um re-render do catálogo (busca, remoção de chip), reaplica o
+// estado ".is-selected" nos elementos — o DOM é recriado mas a seleção não.
+function reaplicarSelecaoVisual() {
+    sonoSelecionados.forEach(item => {
+        const el = nodes.sonoGrid.querySelector(`[data-sono-key="${item.key}"]`);
+        if (el) el.classList.add('is-selected');
+    });
+}
+
+async function iniciarSonoMultiplo() {
+    if (sonoSelecionados.length === 0) return;
+    tap();
+
+    nodes.btnSonoComecar.disabled = true;
     try {
         await fetch('/api/sono/iniciar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ tipo, id })
+            body: JSON.stringify({ itens: sonoSelecionados.map(({ tipo, id }) => ({ tipo, id })) })
         });
         window.toggleSonoPicker(false);
         nodes.playerOffair.classList.remove('is-visible');
         switchChannel('dormir');
     } catch (e) {
         console.error('Falha ao iniciar modo dormir', e);
+        nodes.btnSonoComecar.disabled = false;
     }
 }
 
+nodes.btnSonoComecar.addEventListener('click', iniciarSonoMultiplo);
+
 nodes.btnSono.addEventListener('click', () => { tap(); window.toggleSonoPicker(true); });
+
+document.getElementById('channels-sheet-handle')?.addEventListener('click', () => { tap(); window.toggleChannels(); });
+document.getElementById('sono-picker-handle')?.addEventListener('click', () => { tap(); window.toggleSonoPicker(false); });
 nodes.btnOffairEscolher.addEventListener('click', () => { tap(); window.toggleSonoPicker(true); });
 nodes.btnOffairRetro.addEventListener('click', () => { tap(); switchChannel('retro'); });
 
@@ -547,13 +639,27 @@ function updateUI(data) {
 
         nodes.title.innerText = data.serie.nome;
         nodes.subtitle.innerText = `T${data.episodio.temporada} E${data.episodio.numero} - ${data.episodio.titulo}`;
-        nodes.next.innerText = '';
+        nodes.next.innerText = data.proximo ? `A seguir: T${data.proximo.temporada} E${data.proximo.numero} - ${data.proximo.titulo}` : '';
     }
+
+    if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: nodes.title.innerText || 'CanalRetro',
+            artist: nodes.subtitle.innerText || 'CanalRetro'
+        });
+    }
+
     showOverlay();
 }
 
 async function switchChannel(slug) {
     if (state.currentChannel === slug && state.currentItemId) return;
+
+    // Esconde na hora, não espera o próximo sync() bem-sucedido — sem isso,
+    // trocar de canal saindo do Modo Dormir podia deixar a tela "sinal
+    // encerrado" visível por até 1s a mais enquanto o novo canal carregava.
+    nodes.playerOffair.classList.remove('is-visible');
+    syncErrorStreak = 0;
 
     const container = document.getElementById('player-container');
 
@@ -568,8 +674,16 @@ async function switchChannel(slug) {
     });
 
     state.currentChannel = slug;
-    syncErrorStreak = 0;
     state.currentItemId = null;
+
+    if (slug !== 'dormir') {
+        try {
+            localStorage.setItem(LOCALSTORAGE_ULTIMO_CANAL, slug);
+        } catch (e) {
+            // localStorage indisponível (modo privado, etc.) — sem problema,
+            // só não lembra da próxima vez.
+        }
+    }
 
     showLive();
     await sync();
@@ -593,6 +707,17 @@ window.switchChannel = switchChannel;
 loadChannels();
 sync();
 setInterval(sync, 5000);
+
+// Comando de "próxima faixa" do fone/fronte de bloqueio pula o item atual —
+// mesmo botão do "PULAR" na tela. De propósito NÃO implementamos
+// 'previoustrack': é uma transmissão pseudo-ao-vivo, não existe "voltar".
+// Deixar o handler ausente faz o sistema esconder ou desabilitar esse botão
+// nos controles, em vez de mostrar um botão que não faz nada.
+if ('mediaSession' in navigator) {
+    navigator.mediaSession.setActionHandler('nexttrack', () => {
+        skipCurrentItem();
+    });
+}
 
 // Unmute on first click
 document.body.addEventListener('click', () => {

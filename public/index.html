@@ -96,7 +96,7 @@
 
     <!-- Drawer / Bottom Sheet de Canais ("terminal do sintonizador") -->
     <div id="channels-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Trocar canal">
-        <div class="sheet__handle"></div>
+        <div class="sheet__handle" id="channels-sheet-handle"></div>
         <div class="sheet__content">
             <div class="sheet__header">
                 <span class="sheet__eyebrow">// SINTONIZADOR</span>
@@ -111,16 +111,20 @@
 
     <!-- Picker do Modo Dormir -->
     <div id="sono-picker" class="sheet sono-picker" role="dialog" aria-modal="true" aria-label="Modo Dormir">
-        <div class="sheet__handle"></div>
+        <div class="sheet__handle" id="sono-picker-handle"></div>
         <div class="sheet__content">
             <div class="sheet__header">
                 <span class="sheet__eyebrow">// MODO DORMIR</span>
                 <h2 class="sheet__title">O que você quer ver?</h2>
-                <p class="sono-picker__hint">Escolha um episódio ou filme. Quando terminar, o sinal encerra — sem continuar sozinho.</p>
+                <p class="sono-picker__hint">Escolha até 5 episódios ou filmes. Quando a fila terminar, o sinal encerra — sem continuar sozinho.</p>
             </div>
             <div id="sono-grid" class="sono-grid">
                 <!-- Injetado via JS -->
             </div>
+        </div>
+        <div id="sono-selection-bar" class="sono-selection-bar" hidden>
+            <div id="sono-selection-chips" class="sono-selection-chips"></div>
+            <button id="btn-sono-comecar" class="sono-selection-bar__start" disabled>Começar</button>
         </div>
     </div>
     <div id="sono-scrim" class="scrim" onclick="toggleSonoPicker(false)"></div>

@@ -123,6 +123,16 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
     const seek = (now - channel.start_time) / 1000;
     const caminho = isNative(media.caminho_arquivo) ? `/stream/canal/${slug}/${media.id}` : `/stream/canal/${slug}/${media.id}?t=${seek}`;
 
+    // shuffle_restante[0] já é o próximo episódio garantido pelo
+    // SeriesScheduler (é de lá que ele tira o episódio quando o atual acaba).
+    let proximo = null;
+    if (shuffleRestante.length > 0) {
+        const proximoMedia = db.prepare("SELECT temporada, episodio, titulo FROM media WHERE id = ?").get(shuffleRestante[0]) as any;
+        if (proximoMedia) {
+            proximo = { temporada: proximoMedia.temporada, numero: proximoMedia.episodio, titulo: proximoMedia.titulo };
+        }
+    }
+
     return {
         item_id: media.id,
         caminho,
@@ -134,7 +144,8 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
             numero: media.episodio,
             titulo: media.titulo,
             progress: `ep ${currentProgress} de ${totalEpisodes.count}`
-        }
+        },
+        proximo
     };
 });
 
@@ -156,10 +167,11 @@ async function getLinearNow(canal: string) {
             : db.prepare("SELECT * FROM media WHERE id = ?").get(current.media_id);
     }
 
-    // Modo dormir nunca tem "próximo" — é só o item escolhido, sem continuação.
-    const next = canal === 'dormir'
-        ? null
-        : db.prepare("SELECT * FROM schedule WHERE canal = ? AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(canal, current.end_time) as any;
+    // Dormir agora pode ter até 5 itens em fila (ver /api/sono/iniciar) —
+    // usa a mesma busca de "próximo" dos outros canais lineares. Continua
+    // parando sozinho quando a fila acaba, porque nada reabastece o canal
+    // 'dormir' automaticamente (só o próprio usuário, escolhendo de novo).
+    const next = db.prepare("SELECT * FROM schedule WHERE canal = ? AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(canal, current.end_time) as any;
 
     const seek = (now - current.start_time) / 1000 + current.seek_inicio;
     const caminho = isNative(current.caminho_arquivo) ? `/stream/${current.id}` : `/stream/${current.id}?t=${seek}`;
@@ -428,7 +440,28 @@ server.post('/api/skip', async (request, reply) => {
             return reply.status(404).send({ error: `No item currently playing on ${channel} channel.` });
         }
     } else if (channel === 'dormir') {
-        return reply.status(400).send({ error: 'Modo Dormir não pode ser pulado — é só o item escolhido.' });
+        const now = Date.now();
+        const current = db.prepare("SELECT id FROM schedule WHERE canal = 'dormir' AND start_time <= ? AND end_time > ?").get(now, now) as any;
+
+        if (!current) {
+            return reply.status(404).send({ error: 'No item currently playing on dormir channel.' });
+        }
+
+        db.prepare("UPDATE schedule SET end_time = ? WHERE id = ?").run(now, current.id);
+
+        // O modo dormir não tem scheduler enchendo a fila sozinho — em vez
+        // de apagar o restante (perderia os próximos episódios que a pessoa
+        // escolheu), reempurra os itens que sobraram pra começarem agora,
+        // em sequência, cada um mantendo sua própria duração.
+        const restantes = db.prepare("SELECT * FROM schedule WHERE canal = 'dormir' AND status = 'queued' AND id != ? ORDER BY start_time ASC").all(current.id) as any[];
+        let cursor = now;
+        for (const item of restantes) {
+            const duracao = item.end_time - item.start_time;
+            db.prepare("UPDATE schedule SET start_time = ?, end_time = ? WHERE id = ?").run(cursor, cursor + duracao, item.id);
+            cursor += duracao;
+        }
+
+        console.log(`Skipped item ${current.id} on dormir channel.`);
     } else {
         // Skip para um canal de série
         const serieChannel = db.prepare("SELECT * FROM serie_channels WHERE slug_serie = ?").get(channel) as any;
@@ -471,28 +504,52 @@ server.get('/api/sono/catalogo', async () => {
 });
 
 server.post('/api/sono/iniciar', async (request, reply) => {
-    const { tipo, id } = request.body as { tipo: 'filme' | 'episodio', id: number };
+    const { itens } = request.body as { itens: Array<{ tipo: 'filme' | 'episodio', id: number }> };
 
-    const item = tipo === 'filme'
-        ? db.prepare("SELECT * FROM filmes WHERE id = ?").get(id) as any
-        : db.prepare("SELECT * FROM media WHERE id = ?").get(id) as any;
+    if (!Array.isArray(itens) || itens.length === 0) {
+        return reply.status(400).send({ error: 'Escolha pelo menos 1 item.' });
+    }
+    if (itens.length > 5) {
+        return reply.status(400).send({ error: 'Máximo de 5 itens no modo dormir.' });
+    }
 
-    if (!item) return reply.status(404).send({ error: 'Conteúdo não encontrado.' });
+    // Resolve todos os itens ANTES de mexer no banco — se algum id não
+    // existir, cancela tudo em vez de gravar uma fila pela metade.
+    const resolvidos = itens.map(({ tipo, id }) => {
+        const tabela = tipo === 'filme' ? 'filmes' : 'media';
+        const item = db.prepare(`SELECT * FROM ${tabela} WHERE id = ?`).get(id) as any;
+        return item ? { tipo, item } : null;
+    });
 
-    // Só um item por vez no modo dormir — limpa qualquer sessão anterior,
-    // sem fila e sem continuação automática.
+    if (resolvidos.some(r => r === null)) {
+        return reply.status(404).send({ error: 'Um ou mais itens escolhidos não foram encontrados.' });
+    }
+
+    // Só uma sessão por vez no modo dormir — limpa a anterior e recria do
+    // zero, encadeando os itens em sequência (fim de um = início do próximo).
     db.prepare("DELETE FROM schedule WHERE canal = 'dormir'").run();
 
     const now = Date.now();
-    db.prepare(`
-        INSERT INTO schedule (bloco_id, tipo, media_id, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
-        VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'queued', NULL, 1, 'dormir')
-    `).run(
-        `dormir_${now}`,
-        tipo === 'filme' ? 'filme' : 'episodio_completo',
-        item.id, item.caminho_arquivo, item.duracao_segundos,
-        now, now + item.duracao_segundos * 1000
-    );
+    const blocoId = `dormir_${now}`;
+    let cursor = now;
+
+    for (const [index, r] of resolvidos.entries()) {
+        const { tipo, item } = r!;
+        const inicio = cursor;
+        const fim = cursor + item.duracao_segundos * 1000;
+
+        db.prepare(`
+            INSERT INTO schedule (bloco_id, tipo, media_id, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'queued', NULL, ?, 'dormir')
+        `).run(
+            blocoId,
+            tipo === 'filme' ? 'filme' : 'episodio_completo',
+            item.id, item.caminho_arquivo, item.duracao_segundos,
+            inicio, fim, index + 1
+        );
+
+        cursor = fim;
+    }
 
     return { success: true };
 });
