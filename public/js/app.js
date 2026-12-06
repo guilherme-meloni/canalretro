@@ -225,7 +225,6 @@ sonoSalvar.onclick = () => {
 
 sonoCarregar.onclick = () => {
     sonoSelecionados = listasSono()[Number(sonoSlot.value)].slice(0, SONO_MAX_ITENS);
-    if (sonoCatalogoCache) renderSonoCatalogo(sonoCatalogoCache);
     reaplicarSelecaoVisual();
     atualizarBarraSelecao();
     sonoStatus.textContent = 'Lista carregada.';
@@ -297,116 +296,145 @@ async function loadSonoCatalogo() {
 }
 
 function renderSonoCatalogo(data) {
-    nodes.sonoGrid.innerHTML = '';
+    nodes.sonoGrid.replaceChildren();
 
-    // Barra de busca — essencial quando o catálogo tem centenas de episódios
-    const searchWrap = document.createElement('div');
-    searchWrap.className = 'sono-search';
-    searchWrap.innerHTML = `<input type="text" id="sono-search-input" placeholder="Buscar filme ou episódio..." autocomplete="off">`;
-    nodes.sonoGrid.appendChild(searchWrap);
-
-    // --- Filmes: poucos itens, cards com poster fazem sentido ---
-    if (data.filmes.length > 0) {
-        const section = document.createElement('div');
-        section.className = 'sono-section';
-        section.dataset.section = 'filmes';
-        section.innerHTML = `<h3 class="sono-section__title">🎬 Filmes</h3>`;
-
-        const grid = document.createElement('div');
-        grid.className = 'sono-movie-grid';
-        data.filmes.forEach(item => {
-            const card = document.createElement('div');
-            card.className = 'sono-card';
-            card.dataset.search = item.titulo.toLowerCase();
-            card.dataset.sonoKey = `filme-${item.id}`;
-            const thumb = item.thumb || `https://placehold.co/200x300/3c3836/ebdbb2?text=${encodeURIComponent(item.titulo)}`;
-            card.innerHTML = `
-                <img src="${thumb}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://placehold.co/200x300/3c3836/ebdbb2?text=${encodeURIComponent(item.titulo)}';">
-                <div class="sono-card-check" aria-hidden="true">✓</div>
-                <div class="sono-card-info"><h3>${item.titulo}</h3></div>
-            `;
-            card.onclick = () => toggleSonoSelecao('filme', item.id, item.titulo, card);
-            grid.appendChild(card);
-        });
-        section.appendChild(grid);
-        nodes.sonoGrid.appendChild(section);
+    const bySeries = new Map();
+    for (const episode of data.episodios) {
+        if (!bySeries.has(episode.slug_serie)) {
+            bySeries.set(episode.slug_serie, { nome: episode.nome_serie, episodes: [] });
+        }
+        bySeries.get(episode.slug_serie).episodes.push(episode);
     }
 
-    // --- Séries: agrupadas por slug, cada uma vira uma seção recolhível
-    // com episódios em lista compacta (ordenados T/E pelo backend) ---
-    const porSerie = new Map();
-    data.episodios.forEach(ep => {
-        if (!porSerie.has(ep.slug_serie)) porSerie.set(ep.slug_serie, { nome: ep.nome_serie, episodios: [] });
-        porSerie.get(ep.slug_serie).episodios.push(ep);
-    });
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.placeholder = 'Buscar série, episódio ou filme';
+    search.setAttribute('aria-label', search.placeholder);
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'sono-search';
+    searchWrap.append(search);
+    const results = document.createElement('div');
+    results.className = 'sono-results';
+    nodes.sonoGrid.append(searchWrap, results);
 
-    porSerie.forEach((serie, slug) => {
-        const group = document.createElement('div');
-        group.className = 'sono-series';
-        group.dataset.slug = slug;
+    let activeSeries = null;
+    let activeSeason = '';
+    let showMovies = false;
+    const normalize = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-        const header = document.createElement('button');
-        header.type = 'button';
-        header.className = 'sono-series__header';
-        header.innerHTML = `
-            <span>${serie.nome}</span>
-            <span class="sono-series__count">${serie.episodios.length} ep.</span>
-        `;
+    function heading(text) {
+        const title = document.createElement('h3');
+        title.className = 'sono-section__title';
+        title.textContent = text;
+        results.append(title);
+    }
 
-        const list = document.createElement('div');
-        list.className = 'sono-series__list';
-        list.hidden = true;
+    function catalogButton(title, subtitle, action) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'sono-catalog-button';
+        const name = document.createElement('strong');
+        name.textContent = title;
+        const detail = document.createElement('span');
+        detail.textContent = subtitle;
+        button.append(name, detail);
+        button.onclick = action;
+        return button;
+    }
 
-        header.onclick = () => { list.hidden = !list.hidden; header.classList.toggle('is-open', !list.hidden); };
+    function addItem(tipo, item, detail, selectedTitle) {
+        const row = catalogButton(item.titulo, detail, () => toggleSonoSelecao(tipo, item.id, selectedTitle, row));
+        row.classList.add('sono-episode-row');
+        row.dataset.sonoKey = `${tipo}-${item.id}`;
+        row.setAttribute('aria-pressed', 'false');
+        results.append(row);
+    }
 
-        serie.episodios.forEach(ep => {
-            const row = document.createElement('div');
-            row.className = 'sono-episode-row';
-            row.dataset.search = `${serie.nome} ${ep.titulo} t${ep.temporada}e${ep.episodio}`.toLowerCase();
-            row.dataset.sonoKey = `episodio-${ep.id}`;
-            row.innerHTML = `
-                <span class="sono-episode-row__check" aria-hidden="true"></span>
-                <span class="sono-episode-row__tag">T${ep.temporada}E${ep.episodio}</span>
-                <span class="sono-episode-row__title">${ep.titulo}</span>
-            `;
-            row.onclick = () => toggleSonoSelecao('episodio', ep.id, `${serie.nome} — T${ep.temporada}E${ep.episodio}`, row);
-            list.appendChild(row);
-        });
+    function episodeRow(episode) {
+        const number = `T${String(episode.temporada).padStart(2, '0')} · E${String(episode.episodio).padStart(2, '0')}`;
+        addItem('episodio', episode, activeSeries ? number : `${episode.nome_serie} · ${number}`,
+            `${episode.nome_serie} · ${number}`);
+    }
 
-        group.appendChild(header);
-        group.appendChild(list);
-        nodes.sonoGrid.appendChild(group);
-    });
+    function renderResults() {
+        results.replaceChildren();
+        const terms = normalize(search.value).trim().split(/\s+/).filter(Boolean);
+        const matches = (...values) => terms.every(term => normalize(values.join(' ')).includes(term));
+        if (activeSeries || showMovies) {
+            const back = document.createElement('button');
+            back.type = 'button';
+            back.className = 'sono-back';
+            back.textContent = '‹ Catálogo';
+            back.onclick = () => {
+                activeSeries = null;
+                showMovies = false;
+                search.value = '';
+                renderResults();
+            };
+            results.append(back);
+        }
 
-    // Busca: filtra filmes e episódios, e abre automaticamente as séries
-    // que tiverem resultado — sem isso o usuário teria que abrir uma por uma.
-    document.getElementById('sono-search-input').addEventListener('input', (e) => {
-        const query = e.target.value.trim().toLowerCase();
-
-        nodes.sonoGrid.querySelectorAll('.sono-card').forEach(card => {
-            card.style.display = (!query || card.dataset.search.includes(query)) ? '' : 'none';
-        });
-
-        nodes.sonoGrid.querySelectorAll('.sono-series').forEach(group => {
-            const rows = group.querySelectorAll('.sono-episode-row');
-            let matches = 0;
-            rows.forEach(row => {
-                const match = !query || row.dataset.search.includes(query);
-                row.style.display = match ? '' : 'none';
-                if (match) matches++;
-            });
-            const list = group.querySelector('.sono-series__list');
-            const header = group.querySelector('.sono-series__header');
-            group.style.display = (query && matches === 0) ? 'none' : '';
-            if (query && matches > 0) {
-                list.hidden = false;
-                header.classList.add('is-open');
-            } else if (!query) {
-                list.hidden = true;
-                header.classList.remove('is-open');
+        if (activeSeries) {
+            heading(activeSeries.nome);
+            const seasons = [...new Set(activeSeries.episodes.map(ep => String(ep.temporada)))];
+            if (seasons.length > 1) {
+                const label = document.createElement('label');
+                label.className = 'sono-season';
+                label.textContent = 'Temporada';
+                const select = document.createElement('select');
+                select.append(new Option('Todas', ''), ...seasons.map(season => new Option(season, season)));
+                select.value = activeSeason;
+                select.onchange = () => {
+                    activeSeason = select.value;
+                    renderResults();
+                };
+                label.append(select);
+                results.append(label);
             }
-        });
-    });
+        }
+
+        if (!activeSeries && !showMovies && terms.length === 0) {
+            heading('Séries');
+            const seriesGrid = document.createElement('div');
+            seriesGrid.className = 'sono-catalog-grid';
+            for (const series of [...bySeries.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))) {
+                seriesGrid.append(catalogButton(series.nome, `${series.episodes.length} episódios`, () => {
+                    activeSeries = series;
+                    activeSeason = '';
+                    renderResults();
+                }));
+            }
+            results.append(seriesGrid);
+            if (data.filmes.length) {
+                results.append(catalogButton('Filmes', `${data.filmes.length} títulos`, () => {
+                    showMovies = true;
+                    renderResults();
+                }));
+            }
+            return;
+        }
+
+        const episodes = showMovies ? [] : (activeSeries?.episodes || data.episodios).filter(ep =>
+            (!activeSeries || !activeSeason || String(ep.temporada) === activeSeason) &&
+            matches(ep.nome_serie, ep.titulo, `t${ep.temporada}e${ep.episodio}`,
+                `s${String(ep.temporada).padStart(2, '0')}e${String(ep.episodio).padStart(2, '0')}`)
+        );
+        const films = activeSeries ? [] : data.filmes.filter(film => matches(film.titulo));
+        if (episodes.length && !activeSeries) heading('Episódios');
+        episodes.forEach(episodeRow);
+        if (films.length) heading('Filmes');
+        films.forEach(film => addItem('filme', film, 'Filme', film.titulo));
+        if (!episodes.length && !films.length) {
+            const empty = document.createElement('p');
+            empty.className = 'sono-grid__loading';
+            empty.textContent = 'Nenhum título encontrado.';
+            results.append(empty);
+        }
+        reaplicarSelecaoVisual();
+    }
+
+    search.addEventListener('input', renderResults);
+    renderResults();
 }
 
 function toggleSonoSelecao(tipo, id, titulo, el) {
@@ -418,15 +446,17 @@ function toggleSonoSelecao(tipo, id, titulo, el) {
         el.classList.remove('is-selected');
     } else {
         if (sonoSelecionados.length >= SONO_MAX_ITENS) {
-            tap();
-            return; // no limite — o botão "Começar" já mostra a contagem cheia
+            sonoStatus.textContent = 'Limite de 5 títulos. Remova um para adicionar outro.';
+            return;
         }
         sonoSelecionados.push({ tipo, id, titulo, key });
         el.classList.add('is-selected');
     }
 
+    sonoStatus.textContent = '';
     tap();
     atualizarBarraSelecao();
+    reaplicarSelecaoVisual();
 }
 
 function atualizarBarraSelecao() {
@@ -446,7 +476,6 @@ function atualizarBarraSelecao() {
             const item = sonoSelecionados[parseInt(btn.dataset.idx, 10)];
             sonoSelecionados = sonoSelecionados.filter(s => s.key !== item.key);
             atualizarBarraSelecao();
-            renderSonoCatalogo(sonoCatalogoCache); // re-renderiza pra tirar o check visual certinho
             reaplicarSelecaoVisual();
         };
     });
@@ -459,9 +488,11 @@ function atualizarBarraSelecao() {
 // Depois de um re-render do catálogo (busca, remoção de chip), reaplica o
 // estado ".is-selected" nos elementos — o DOM é recriado mas a seleção não.
 function reaplicarSelecaoVisual() {
-    sonoSelecionados.forEach(item => {
-        const el = nodes.sonoGrid.querySelector(`[data-sono-key="${item.key}"]`);
-        if (el) el.classList.add('is-selected');
+    const selected = new Set(sonoSelecionados.map(item => item.key));
+    nodes.sonoGrid.querySelectorAll('[data-sono-key]').forEach(row => {
+        const active = selected.has(row.dataset.sonoKey);
+        row.classList.toggle('is-selected', active);
+        row.setAttribute('aria-pressed', String(active));
     });
 }
 
@@ -602,7 +633,9 @@ function renderChannels(channels) {
 
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = `hub-card ${c.slug === 'retro' ? 'is-retro' : ''}`;
+        card.className = `hub-card${isActive ? ' is-active' : ''}`;
+        card.dataset.channel = c.slug;
+        card.setAttribute('aria-pressed', String(isActive));
         card.onclick = () => { tap(); switchChannel(c.slug); };
 
         const cover = document.createElement('span');
@@ -830,6 +863,11 @@ async function switchChannel(slug) {
     });
 
     state.currentChannel = slug;
+    nodes.hubGrid.querySelectorAll('[data-channel]').forEach(card => {
+        const active = card.dataset.channel === slug;
+        card.classList.toggle('is-active', active);
+        card.setAttribute('aria-pressed', String(active));
+    });
     state.currentItemId = null;
 
     if (slug !== 'dormir') {

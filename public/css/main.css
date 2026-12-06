@@ -538,8 +538,8 @@ body {
     z-index: 10;
 }
 
-.hub-card.is-retro {
-    border: 2px solid var(--accent-bright);
+.hub-card.is-active {
+    border-color: var(--accent-bright);
     box-shadow: var(--shadow-hard), var(--glow-yellow);
 }
 
@@ -928,185 +928,37 @@ body {
     letter-spacing: .03em;
 }
 
-.sono-movie-grid {
+/* Seletor de títulos do Modo Dormir */
+.sono-results { display: grid; gap: var(--space-2); }
+.sono-catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.sono-catalog-button,
+.sono-back,
+.sono-season select {
+    color: var(--fg);
+    background: var(--bg-hard);
+    border: 1px solid var(--bg3);
+    border-radius: var(--radius-md);
+    font: inherit;
+    min-height: 2.75rem;
+}
+.sono-catalog-button {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
-}
-
-.sono-card {
-    position: relative;
-    background: var(--bg1, #1d2021);
-    border: 2px solid var(--border-color);
-    border-radius: var(--radius-md, 8px);
-    overflow: hidden;
-    cursor: pointer;
-    transition: box-shadow var(--transition-fast) var(--ease-retro), border-color var(--transition-fast) var(--ease-retro);
-}
-
-.sono-card:hover { box-shadow: var(--glow-aqua); }
-.sono-card:active { transform: translateY(2px); }
-
-.sono-card.is-selected {
-    border-color: var(--aqua-b, var(--aqua));
-    box-shadow: var(--glow-aqua);
-}
-
-.sono-card-check {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--bg-hard, #161819);
-    border: 2px solid var(--fg-dim);
-    color: transparent;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: .75rem;
-    font-weight: 700;
-    transition: all var(--transition-fast) var(--ease-retro);
-}
-
-.sono-card.is-selected .sono-card-check {
-    background: var(--aqua-b, var(--aqua));
-    border-color: var(--aqua-b, var(--aqua));
-    color: var(--bg-hard, #161819);
-}
-
-.sono-card img {
-    width: 100%;
-    aspect-ratio: 2/3;
-    object-fit: cover;
-    display: block;
-    background: var(--bg2, #282828);
-}
-
-.sono-card-info { padding: 8px; }
-
-.sono-card-info h3 {
-    margin: 0;
-    font-size: .78rem;
-    font-weight: 600;
-    color: var(--fg);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-}
-
-/* --- Séries: cabeçalho recolhível + lista compacta de episódios --- */
-.sono-series {
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md, 8px);
-    margin-bottom: 8px;
-    overflow: hidden;
-}
-
-.sono-series__header {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: var(--bg1, #1d2021);
-    border: none;
-    color: var(--fg);
-    font-family: var(--font-display);
-    font-size: .82rem;
-    padding: 12px 14px;
-    cursor: pointer;
+    gap: 3px;
+    padding: var(--space-3);
     text-align: left;
-}
-
-.sono-series__header::after {
-    content: '▾';
-    margin-left: 8px;
-    color: var(--fg-dim);
-    transition: transform var(--transition-fast) var(--ease-retro);
-}
-
-.sono-series__header.is-open::after { transform: rotate(180deg); }
-
-.sono-series__count {
-    font-size: .68rem;
-    color: var(--fg-dim);
-    font-weight: 400;
-    margin-left: auto;
-    margin-right: 8px;
-}
-
-.sono-series__list {
-    max-height: 45vh;
-    overflow-y: auto;
-    background: var(--bg0, #161819);
-}
-
-.sono-episode-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 14px;
-    font-size: .78rem;
-    color: var(--fg2);
     cursor: pointer;
-    border-top: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
 }
+.sono-catalog-button span { color: var(--fg2); font-size: .8rem; }
+.sono-catalog-button.is-selected { border-color: var(--accent); background: var(--bg1); }
+.sono-episode-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.sono-episode-row span { grid-column: 1; }
+.sono-episode-row::after { content: '+'; grid-column: 2; grid-row: 1 / span 2; color: var(--fg-dim); }
+.sono-episode-row.is-selected::after { content: '✓'; color: var(--accent); }
+.sono-back { justify-self: start; padding: 0 var(--space-3); cursor: pointer; }
+.sono-season { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.sono-season select { padding: 0 var(--space-3); }
 
-.sono-episode-row:hover { background: var(--bg1, #1d2021); color: var(--fg); }
-.sono-episode-row:active { background: var(--bg2, #282828); }
-
-.sono-episode-row.is-selected {
-    background: var(--bg1, #1d2021);
-    color: var(--fg);
-}
-
-.sono-episode-row__check {
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    border: 2px solid var(--fg-dim);
-    display: inline-block;
-    position: relative;
-}
-
-.sono-episode-row.is-selected .sono-episode-row__check {
-    background: var(--aqua-b, var(--aqua));
-    border-color: var(--aqua-b, var(--aqua));
-}
-
-.sono-episode-row.is-selected .sono-episode-row__check::after {
-    content: '✓';
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: .6rem;
-    font-weight: 700;
-    color: var(--bg-hard, #161819);
-}
-
-.sono-episode-row__tag {
-    flex-shrink: 0;
-    font-family: var(--font-display);
-    font-size: .65rem;
-    color: var(--aqua-b, var(--aqua));
-    background: var(--bg1, #1d2021);
-    border-radius: 4px;
-    padding: 2px 6px;
-}
-
-.sono-episode-row__title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* --- Barra fixa de seleção (até 5 itens) --- */
 .sono-selection-bar {
     flex-shrink: 0;
     display: flex;

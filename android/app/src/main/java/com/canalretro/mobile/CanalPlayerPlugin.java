@@ -1,6 +1,8 @@
 package com.canalretro.mobile;
 
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -12,6 +14,22 @@ import java.util.Locale;
 
 @CapacitorPlugin(name = "CanalPlayer")
 public class CanalPlayerPlugin extends Plugin {
+    private static final String SERVER_KEY = "serverUrl";
+
+    private SharedPreferences preferences() {
+        return getContext().getSharedPreferences("canalretro", Context.MODE_PRIVATE);
+    }
+
+    @PluginMethod
+    public void savedServer(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject result = new JSObject();
+            result.put("url", preferences().getString(SERVER_KEY, ""));
+            result.put("autoOpen", ((MainActivity) getActivity()).allowAutoOpen());
+            call.resolve(result);
+        });
+    }
+
     @PluginMethod
     public void open(PluginCall call) {
         String address = call.getString("address", "").trim();
@@ -25,6 +43,8 @@ public class CanalPlayerPlugin extends Plugin {
 
         getActivity().runOnUiThread(() -> {
             String url = server.toASCIIString();
+            preferences().edit().putString(SERVER_KEY, url).apply();
+            ((MainActivity) getActivity()).serverOpened();
             Intent intent = new Intent(getActivity(), PlayerActivity.class);
             intent.putExtra(PlayerActivity.SERVER_URL, url);
             getActivity().startActivity(intent);

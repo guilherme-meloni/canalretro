@@ -267,7 +267,9 @@ O arquivo `PRESERVE.md` documenta as partes críticas que não podem ser alterad
 
 ## App Android
 
-O APK carrega o site do próprio servidor via Tailscale. Abra o app e informe o IP ou o nome MagicDNS do servidor. Endereços HTTP sem porta usam a porta 3000.
+O APK carrega o site do próprio servidor via Tailscale. Abra o app e informe o IP ou o nome MagicDNS do servidor. Endereços HTTP sem porta usam a porta 3000. Depois da primeira conexão,
+o Android abre automaticamente o servidor salvo. Use Voltar fora da tela
+cheia ou do modo janela para voltar à configuração.
 
 Para compilar com Node.js 22+, JDK 21 e Android SDK API 36:
 

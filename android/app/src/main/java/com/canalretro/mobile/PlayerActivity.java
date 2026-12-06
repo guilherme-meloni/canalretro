@@ -1,6 +1,7 @@
 package com.canalretro.mobile;
 
 import android.app.PictureInPictureParams;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -34,6 +35,7 @@ public class PlayerActivity extends AppCompatActivity {
     private WebView player;
     private Uri server;
     private View fullscreenView;
+    private int orientationBeforeFullscreen;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private AlertDialog connectionError;
     private boolean pictureInPictureAvailable;
@@ -81,11 +83,13 @@ public class PlayerActivity extends AppCompatActivity {
                     callback.onCustomViewHidden();
                     return;
                 }
+                orientationBeforeFullscreen = getRequestedOrientation();
                 fullscreenView = view;
                 fullscreenCallback = callback;
                 player.setVisibility(View.INVISIBLE);
                 content.addView(view, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
                 hideSystemBars();
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
             }
 
             @Override
@@ -172,7 +176,10 @@ public class PlayerActivity extends AppCompatActivity {
         super.onPictureInPictureModeChanged(active, configuration);
         if (player == null) return;
         player.evaluateJavascript("document.documentElement.classList.toggle('android-pip', " + active + ")", null);
-        if (!active) hideSystemBars();
+        if (!active) {
+            hideSystemBars();
+            if (fullscreenView != null) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        }
         ViewCompat.requestApplyInsets(content);
     }
 
@@ -216,6 +223,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (fullscreenView == null) return;
         content.removeView(fullscreenView);
         fullscreenView = null;
+        setRequestedOrientation(orientationBeforeFullscreen);
         WebChromeClient.CustomViewCallback callback = fullscreenCallback;
         fullscreenCallback = null;
         player.setVisibility(View.VISIBLE);
