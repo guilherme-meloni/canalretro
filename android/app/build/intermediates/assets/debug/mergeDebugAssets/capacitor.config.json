@@ -1,0 +1,15 @@
+{
+	"appId": "com.canalretro.app",
+	"appName": "CanalRetro",
+	"webDir": "public",
+	"server": {
+		"androidScheme": "http",
+		"cleartext": true
+	},
+	"plugins": {
+		"StatusBar": {
+			"overlaysWebView": true,
+			"style": "DARK"
+		}
+	}
+}

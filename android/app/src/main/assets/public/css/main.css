@@ -1,0 +1,1204 @@
+/* ============================================================
+   RESET & BASE
+   ============================================================ */
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+    background-color: var(--bg-void);
+    color: var(--fg);
+    font-family: var(--font-body);
+    margin: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Barras de rolagem discretas onde ainda existirem */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    box-shadow: var(--glow-aqua);
+}
+
+#main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    min-height: 0;
+}
+
+/* ============================================================
+   BEZEL / MOLDURA DO PLAYER
+   Regra crítica: nem .signal-frame nem .player podem usar
+   `filter` ou `backdrop-filter` — ambos são ancestrais do <video>.
+   Todo o "glow" abaixo é feito com box-shadow / gradientes.
+   ============================================================ */
+.signal-frame {
+    flex-shrink: 0;
+    background: linear-gradient(180deg, var(--bg-hard) 0%, var(--bg-void) 100%);
+    padding: 10px 10px 0;
+    border-bottom: 1px solid var(--bg1);
+    box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+
+.player {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-color: #000;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--bg3);
+    box-shadow:
+        0 0 0 1px rgba(142,192,124,.15),
+        0 0 30px rgba(142,192,124,.12),
+        inset 0 0 40px rgba(0,0,0,.6);
+}
+
+.player__media {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+}
+
+/* --- Efeitos CRT: elementos IRMÃOS do <video>, não pais --- */
+
+.player__vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%);
+    z-index: var(--z-scanlines);
+}
+
+.player__scanlines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        to bottom,
+        rgba(0,0,0,.18) 0px,
+        rgba(0,0,0,.18) 1px,
+        transparent 1px,
+        transparent 3px
+    );
+    mix-blend-mode: multiply;
+    z-index: var(--z-scanlines);
+    opacity: .4;
+}
+
+/* Ruído/estático — só some visível durante a troca de canal */
+.player__static {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0;
+    background-image:
+        repeating-conic-gradient(from 0deg, rgba(255,255,255,.06) 0deg 1deg, transparent 1deg 2deg);
+    background-size: 3px 3px;
+    mix-blend-mode: overlay;
+}
+
+.player__topbar {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: var(--z-topbar);
+    pointer-events: none;
+}
+
+.player__topbar .icon-btn { pointer-events: auto; }
+
+.rec-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0,0,0,.55);
+    border: 1px solid rgba(251,73,52,.4);
+    color: var(--fg2);
+    font-family: var(--font-display);
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    padding: 4px 8px 4px 6px;
+    border-radius: var(--radius-sm);
+}
+
+.rec-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-red);
+    box-shadow: var(--glow-red);
+    animation: pulse-rec 1.8s var(--ease-retro) infinite;
+}
+
+@keyframes pulse-rec {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .4; transform: scale(.8); }
+}
+
+.icon-btn {
+    background: rgba(0,0,0,.55);
+    border: 1px solid var(--border-color);
+    color: var(--fg);
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    transition: transform var(--transition-fast) var(--ease-retro),
+                box-shadow var(--transition-fast) var(--ease-retro);
+}
+
+.icon-btn svg { width: 20px; height: 20px; }
+
+.icon-btn:hover { box-shadow: var(--glow-aqua); }
+.icon-btn:active { transform: translateY(2px); }
+
+/* --- HUD de informação --- */
+
+.player__overlay {
+    position: absolute;
+    inset: 0;
+    padding: var(--space-4);
+    background: linear-gradient(to top, rgba(0,0,0,.88) 0%, rgba(0,0,0,.35) 45%, transparent 70%);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--transition-base) var(--ease-retro);
+    z-index: var(--z-hud);
+}
+
+.player__overlay.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.player__overlay-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: 2px;
+}
+
+#info-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    color: var(--accent);
+    text-shadow: var(--text-glow-aqua);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.cursor-blink {
+    animation: blink 1s step-end infinite;
+    color: var(--accent-bright);
+}
+
+@keyframes blink { 50% { opacity: 0; } }
+
+.player__badge {
+    color: var(--bg-void);
+    font-size: .65rem;
+    font-weight: 800;
+    padding: 3px 7px;
+    border-radius: var(--radius-sm);
+    text-transform: uppercase;
+    margin-left: auto;
+    font-family: var(--font-display);
+    letter-spacing: .06em;
+    min-width: 52px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+#info-subtitle {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: .88rem;
+    color: var(--fg2);
+}
+
+.player__next {
+    margin: 5px 0 0;
+    font-family: var(--font-display);
+    font-size: .68rem;
+    color: var(--fg-dim);
+    opacity: .75;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.player__skip-btn {
+    position: absolute;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    right: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: var(--accent);
+    color: var(--bg-void);
+    border: none;
+    padding: 12px 16px;
+    min-height: 44px;
+    font-family: var(--font-display);
+    font-size: .8rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    z-index: var(--z-skip);
+    box-shadow: var(--shadow-hard), var(--glow-aqua);
+    transition: transform var(--transition-fast) var(--ease-retro),
+                background-color var(--transition-fast) var(--ease-retro),
+                box-shadow var(--transition-fast) var(--ease-retro);
+}
+
+.player__skip-btn:hover { background-color: var(--accent-bright); }
+
+.player__skip-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0px var(--border-hard);
+}
+
+/* ============================================================
+   DIAL SINTONIZADOR — elemento-assinatura
+   ============================================================ */
+.tuner {
+    flex-shrink: 0;
+    display: flex;
+    align-items: stretch;
+    background: var(--bg-hard);
+    border-bottom: 2px solid var(--bg1);
+    position: relative;
+    padding-left: var(--space-3);
+}
+
+.tuner__label {
+    display: flex;
+    align-items: center;
+    font-family: var(--font-display);
+    font-size: .7rem;
+    font-weight: 800;
+    color: var(--fg-dim);
+    letter-spacing: .1em;
+    padding-right: var(--space-2);
+    border-right: 1px dashed var(--bg3);
+}
+
+.tuner__track {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
+}
+
+.tuner__track::-webkit-scrollbar { display: none; }
+
+.tuner__ch {
+    flex: 0 0 auto;
+    scroll-snap-align: center;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    background: var(--bg1);
+    border: 1px solid var(--border-color);
+    color: var(--fg-dim);
+    font-family: var(--font-display);
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color var(--transition-fast) var(--ease-retro),
+                color var(--transition-fast) var(--ease-retro),
+                box-shadow var(--transition-fast) var(--ease-retro),
+                transform var(--transition-fast) var(--ease-retro);
+}
+
+.tuner__ch:active { transform: translateY(1px); }
+
+.tuner__num {
+    font-size: .7rem;
+    font-weight: 800;
+    color: var(--bg-void);
+    background: var(--fg-dim);
+    border-radius: 2px;
+    padding: 1px 4px;
+}
+
+.tuner__name {
+    font-size: .72rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+}
+
+.tuner__ch.is-active {
+    border-color: var(--accent);
+    color: var(--fg);
+    box-shadow: var(--glow-aqua);
+    background: var(--bg2);
+}
+
+.tuner__ch.is-active .tuner__num {
+    background: var(--accent);
+    color: var(--bg-void);
+}
+
+.tuner__fade {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 36px;
+    background: linear-gradient(to right, transparent, var(--bg-hard));
+    pointer-events: none;
+}
+
+/* ============================================================
+   HUB / PRATELEIRA DE POSTERS
+   ============================================================ */
+.hub {
+    flex: 1;
+    background-color: var(--bg-void);
+    overflow-y: auto;
+    padding: var(--space-4) 0 calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+    min-height: 0;
+}
+
+.hub__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0 var(--space-4);
+    margin-bottom: var(--space-3);
+}
+
+.hub__title {
+    font-family: var(--font-display);
+    color: var(--fg);
+    font-size: 1rem;
+    font-weight: 700;
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+}
+
+.hub__title::before {
+    content: '▍';
+    color: var(--accent-bright);
+    text-shadow: var(--text-glow-yellow);
+    margin-right: 4px;
+}
+
+.hub__hint {
+    font-family: var(--font-display);
+    font-size: .65rem;
+    color: var(--fg-dim);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    opacity: .7;
+}
+
+.hub-grid {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    gap: var(--space-3);
+    padding: 0 var(--space-4) var(--space-2);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.hub-grid::-webkit-scrollbar { display: none; }
+
+.hub-card {
+    flex: 0 0 148px;
+    scroll-snap-align: start;
+    background-color: var(--bg1);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-hard);
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    contain: content; /* isola reflow — obrigatório, não remover */
+    border-radius: var(--radius-md);
+    transition: transform var(--transition-fast) var(--ease-retro),
+                box-shadow var(--transition-fast) var(--ease-retro);
+    animation: card-glitch-in .4s var(--ease-snap) backwards;
+}
+
+.hub-grid .hub-card:nth-child(1) { animation-delay: .02s; }
+.hub-grid .hub-card:nth-child(2) { animation-delay: .06s; }
+.hub-grid .hub-card:nth-child(3) { animation-delay: .10s; }
+.hub-grid .hub-card:nth-child(4) { animation-delay: .14s; }
+.hub-grid .hub-card:nth-child(n+5) { animation-delay: .16s; }
+
+@keyframes card-glitch-in {
+    0%   { opacity: 0; transform: translateX(10px); clip-path: inset(0 0 100% 0); }
+    45%  { opacity: 1; clip-path: inset(0 0 0 0); }
+    55%  { transform: translateX(-3px); }
+    100% { opacity: 1; transform: translateX(0); }
+}
+
+.hub-card:hover { box-shadow: var(--shadow-hard), var(--glow-aqua); }
+
+.hub-card:active {
+    transform: translateY(2px);
+    box-shadow: 2px 2px 0px var(--border-hard);
+}
+
+.hub-card-image-container {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 2/3;
+    overflow: hidden;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    background: var(--bg2);
+}
+
+.hub-card-image-container img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.hub-card-info {
+    padding: var(--space-2) var(--space-3);
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.hub-card-info h3 {
+    margin: 0;
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: .8rem;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.hub-card .badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: var(--accent-red);
+    color: #fff;
+    font-size: .6rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    font-family: var(--font-display);
+    box-shadow: var(--glow-red);
+    z-index: 10;
+}
+
+.hub-card.is-retro {
+    border: 2px solid var(--accent-bright);
+    box-shadow: var(--shadow-hard), var(--glow-yellow);
+}
+
+/* ============================================================
+   BOTTOM SHEET — "terminal do sintonizador"
+   ============================================================ */
+.sheet {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: none;
+    background-color: var(--bg-hard);
+    border-top: 2px solid var(--bg1);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    z-index: var(--z-sheet);
+    transform: translateY(100%);
+    transition: transform var(--transition-slow) var(--ease-snap);
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 -20px 60px rgba(0,0,0,.6);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.sheet.is-open { transform: translateY(0); }
+
+.sheet__handle {
+    width: 40px;
+    height: 4px;
+    background: var(--bg3);
+    border-radius: 2px;
+    margin: var(--space-3) auto;
+    cursor: pointer;
+    /* área de toque real bem maior que a barrinha visível */
+    padding: var(--space-3) var(--space-6);
+    background-clip: content-box;
+    box-sizing: content-box;
+}
+
+.sheet__content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 var(--space-4) var(--space-6);
+}
+
+.sheet__header { margin-bottom: var(--space-4); }
+
+.sheet__eyebrow {
+    display: block;
+    font-family: var(--font-display);
+    font-size: .65rem;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: .1em;
+    margin-bottom: 2px;
+}
+
+.sheet__title {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--fg);
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+}
+
+.channel-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.channel-item {
+    padding: var(--space-3);
+    min-height: 44px;
+    background: var(--bg1);
+    border-left: 3px solid transparent;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    contain: content;
+    cursor: pointer;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    transition: background-color var(--transition-fast) var(--ease-retro),
+                border-color var(--transition-fast) var(--ease-retro);
+}
+
+.channel-item span { flex: 1; font-size: .88rem; }
+
+.channel-item.is-active {
+    background: var(--bg2);
+    border-left-color: var(--accent);
+    color: var(--fg);
+}
+
+.channel-item:hover { background: var(--bg2); }
+
+.status-dot {
+    width: 9px;
+    height: 9px;
+    background-color: var(--fg-dim);
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.channel-item.is-active .status-dot {
+    background-color: var(--accent-green);
+    box-shadow: var(--glow-aqua);
+}
+
+/* Barras de sinal decorativas — puramente estéticas */
+.signal-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+    flex-shrink: 0;
+}
+
+.signal-bars span {
+    width: 3px;
+    background: var(--bg3);
+    border-radius: 1px;
+    animation: signal-flicker 1.6s ease-in-out infinite;
+}
+
+.signal-bars span:nth-child(1) { height: 4px; animation-delay: 0s; }
+.signal-bars span:nth-child(2) { height: 7px; animation-delay: .15s; }
+.signal-bars span:nth-child(3) { height: 10px; animation-delay: .3s; }
+.signal-bars span:nth-child(4) { height: 12px; animation-delay: .45s; }
+
+.channel-item.is-active .signal-bars span {
+    background: var(--accent);
+    animation-play-state: running;
+}
+
+.channel-item:not(.is-active) .signal-bars span {
+    animation-play-state: paused;
+    opacity: .5;
+}
+
+@keyframes signal-flicker {
+    0%, 100% { opacity: .55; }
+    50% { opacity: 1; }
+}
+
+.scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.7);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    z-index: var(--z-scrim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-base);
+}
+
+.scrim.is-visible { opacity: 1; pointer-events: auto; }
+
+/* ============================================================
+   DESKTOP LAYOUT
+   ============================================================ */
+@media (min-width: 768px) {
+    body { flex-direction: row; }
+
+    #main {
+        flex-direction: column;
+        max-width: 1100px;
+        margin: 0 auto;
+    }
+
+    .signal-frame { padding: var(--space-5) var(--space-5) 0; }
+
+    .player { max-height: 62vh; margin: 0 auto; }
+
+    .tuner { padding-left: var(--space-5); }
+
+    .hub { padding: var(--space-5) 0 var(--space-6); }
+    .hub__header { padding: 0 var(--space-5); }
+    .hub-grid { padding: 0 var(--space-5) var(--space-2); gap: var(--space-4); }
+    .hub-card { flex-basis: 190px; }
+
+    .sheet {
+        transform: translateX(0);
+        position: static;
+        width: 200px;
+        max-width: none;
+        max-height: none;
+        border-right: 2px solid var(--bg1);
+        border-top: none;
+        border-radius: 0;
+        background-color: var(--bg-hard);
+        height: auto;
+        z-index: auto;
+        box-shadow: none;
+        padding-bottom: 0;
+        order: -1;
+    }
+
+    body { flex-direction: row; }
+    #main { order: 2; }
+
+    .sheet__handle { display: none; }
+    .sheet__content { padding: var(--space-5) var(--space-4); }
+
+    .scrim { display: none; }
+    #sono-scrim { display: block; }
+}
+
+/* ============================================================
+   INTERFACE VIVA — transições CRT
+   ============================================================ */
+@keyframes crt-power-off {
+    0%   { transform: scaleY(1) scaleX(1); opacity: 1; }
+    55%  { transform: scaleY(.02) scaleX(1.06); opacity: 1; }
+    100% { transform: scaleY(.001) scaleX(1.2); opacity: 0; }
+}
+
+@keyframes crt-power-on {
+    0%   { transform: scaleY(.001) scaleX(1.2); opacity: 0; }
+    40%  { transform: scaleY(.02) scaleX(1.06); opacity: 1; }
+    100% { transform: scaleY(1) scaleX(1); opacity: 1; }
+}
+
+@keyframes static-flash {
+    0%   { opacity: 0; }
+    20%  { opacity: .9; }
+    70%  { opacity: .6; }
+    100% { opacity: 0; }
+}
+
+.player.is-switching-out .player__media {
+    animation: crt-power-off var(--transition-crt) var(--ease-retro) forwards;
+}
+
+.player.is-switching-in .player__media {
+    animation: crt-power-on var(--transition-crt) var(--ease-retro) forwards;
+}
+
+.player.is-switching-out .player__static,
+.player.is-switching-in .player__static {
+    animation: static-flash calc(var(--transition-crt) * 2) linear forwards;
+}
+
+.player__fullscreen-btn:active,
+.icon-btn:active,
+.hub-card:active,
+.channel-item:active,
+.tuner__ch:active {
+    transform: translateY(2px) scale(.96);
+}
+
+/* ============================================================
+   ACESSIBILIDADE DE MOVIMENTO
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+    .player__scanlines,
+    .player.is-switching-out .player__media,
+    .player.is-switching-in .player__media,
+    .player.is-switching-out .player__static,
+    .player.is-switching-in .player__static,
+    .hub-card,
+    .rec-dot,
+    .cursor-blink,
+    .signal-bars span {
+        animation: none !important;
+    }
+}
+
+/* ============================================================
+   TOPBAR — agrupa os botões de ação (fullscreen + modo dormir)
+   ============================================================ */
+.player__topbar-actions {
+    display: flex;
+    gap: 6px;
+    pointer-events: auto;
+}
+
+/* ============================================================
+   TELA "SEM SINAL" — aparece quando o Modo Dormir termina
+   ============================================================ */
+.player__offair {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-hud);
+    background: var(--bg-void, #0a0a0a);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--fg-dim);
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-slow, .4s) var(--ease-retro);
+}
+
+.player__offair.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.player__offair svg {
+    color: var(--purple);
+    margin-bottom: 12px;
+}
+
+.player__offair p {
+    font-family: var(--font-display);
+    font-size: .95rem;
+    letter-spacing: .05em;
+    color: var(--fg2);
+    margin: 0;
+}
+
+.player__offair > span {
+    font-size: .8rem;
+    opacity: .7;
+    margin-bottom: 20px;
+}
+
+/* ============================================================
+   PICKER DO MODO DORMIR — reaproveita a sheet lateral existente
+   ============================================================ */
+.sono-picker__hint {
+    font-size: .78rem;
+    color: var(--fg-dim);
+    margin: 4px 0 0;
+    line-height: 1.4;
+}
+
+#sono-grid {
+    margin-top: 16px;
+    max-height: calc(100vh - 220px);
+    overflow-y: auto;
+}
+
+.sono-grid__loading {
+    color: var(--fg-dim);
+    font-family: var(--font-display);
+    font-size: .8rem;
+    text-align: center;
+    padding: 24px 0;
+}
+
+/* --- Busca --- */
+.sono-search { margin-bottom: 16px; position: sticky; top: 0; z-index: 2; background: var(--bg0, #1d2021); }
+
+.sono-search input {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--bg1, #1d2021);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md, 8px);
+    color: var(--fg);
+    font-family: var(--font-body, inherit);
+    font-size: .85rem;
+    padding: 10px 12px;
+}
+
+.sono-search input:focus {
+    outline: none;
+    border-color: var(--aqua-b, var(--aqua));
+    box-shadow: var(--glow-aqua);
+}
+
+/* --- Seções (Filmes / cada série) --- */
+.sono-section { margin-bottom: 20px; }
+
+.sono-section__title {
+    font-family: var(--font-display);
+    font-size: .82rem;
+    color: var(--fg2);
+    margin: 0 0 10px;
+    letter-spacing: .03em;
+}
+
+.sono-movie-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.sono-card {
+    position: relative;
+    background: var(--bg1, #1d2021);
+    border: 2px solid var(--border-color);
+    border-radius: var(--radius-md, 8px);
+    overflow: hidden;
+    cursor: pointer;
+    transition: box-shadow var(--transition-fast) var(--ease-retro), border-color var(--transition-fast) var(--ease-retro);
+}
+
+.sono-card:hover { box-shadow: var(--glow-aqua); }
+.sono-card:active { transform: translateY(2px); }
+
+.sono-card.is-selected {
+    border-color: var(--aqua-b, var(--aqua));
+    box-shadow: var(--glow-aqua);
+}
+
+.sono-card-check {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--bg-hard, #161819);
+    border: 2px solid var(--fg-dim);
+    color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .75rem;
+    font-weight: 700;
+    transition: all var(--transition-fast) var(--ease-retro);
+}
+
+.sono-card.is-selected .sono-card-check {
+    background: var(--aqua-b, var(--aqua));
+    border-color: var(--aqua-b, var(--aqua));
+    color: var(--bg-hard, #161819);
+}
+
+.sono-card img {
+    width: 100%;
+    aspect-ratio: 2/3;
+    object-fit: cover;
+    display: block;
+    background: var(--bg2, #282828);
+}
+
+.sono-card-info { padding: 8px; }
+
+.sono-card-info h3 {
+    margin: 0;
+    font-size: .78rem;
+    font-weight: 600;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+/* --- Séries: cabeçalho recolhível + lista compacta de episódios --- */
+.sono-series {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md, 8px);
+    margin-bottom: 8px;
+    overflow: hidden;
+}
+
+.sono-series__header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--bg1, #1d2021);
+    border: none;
+    color: var(--fg);
+    font-family: var(--font-display);
+    font-size: .82rem;
+    padding: 12px 14px;
+    cursor: pointer;
+    text-align: left;
+}
+
+.sono-series__header::after {
+    content: '▾';
+    margin-left: 8px;
+    color: var(--fg-dim);
+    transition: transform var(--transition-fast) var(--ease-retro);
+}
+
+.sono-series__header.is-open::after { transform: rotate(180deg); }
+
+.sono-series__count {
+    font-size: .68rem;
+    color: var(--fg-dim);
+    font-weight: 400;
+    margin-left: auto;
+    margin-right: 8px;
+}
+
+.sono-series__list {
+    max-height: 45vh;
+    overflow-y: auto;
+    background: var(--bg0, #161819);
+}
+
+.sono-episode-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    font-size: .78rem;
+    color: var(--fg2);
+    cursor: pointer;
+    border-top: 1px solid var(--border-color);
+}
+
+.sono-episode-row:hover { background: var(--bg1, #1d2021); color: var(--fg); }
+.sono-episode-row:active { background: var(--bg2, #282828); }
+
+.sono-episode-row.is-selected {
+    background: var(--bg1, #1d2021);
+    color: var(--fg);
+}
+
+.sono-episode-row__check {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 2px solid var(--fg-dim);
+    display: inline-block;
+    position: relative;
+}
+
+.sono-episode-row.is-selected .sono-episode-row__check {
+    background: var(--aqua-b, var(--aqua));
+    border-color: var(--aqua-b, var(--aqua));
+}
+
+.sono-episode-row.is-selected .sono-episode-row__check::after {
+    content: '✓';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .6rem;
+    font-weight: 700;
+    color: var(--bg-hard, #161819);
+}
+
+.sono-episode-row__tag {
+    flex-shrink: 0;
+    font-family: var(--font-display);
+    font-size: .65rem;
+    color: var(--aqua-b, var(--aqua));
+    background: var(--bg1, #1d2021);
+    border-radius: 4px;
+    padding: 2px 6px;
+}
+
+.sono-episode-row__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* --- Barra fixa de seleção (até 5 itens) --- */
+.sono-selection-bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: var(--bg-hard, #161819);
+    border-top: 1px solid var(--border-color);
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.sono-selection-chips {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 70px;
+    overflow-y: auto;
+}
+
+.sono-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg1, #1d2021);
+    border: 1px solid var(--aqua-b, var(--aqua));
+    border-radius: 999px;
+    padding: 4px 6px 4px 10px;
+    font-size: .68rem;
+    color: var(--fg);
+    max-width: 160px;
+}
+
+.sono-chip__remove {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: var(--fg-dim);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+
+.sono-chip__remove:hover { color: var(--fg); }
+
+.sono-selection-bar__start {
+    flex-shrink: 0;
+    background: var(--aqua-b, var(--aqua));
+    color: var(--bg-hard, #161819);
+    border: none;
+    border-radius: var(--radius-md, 8px);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: .8rem;
+    padding: 10px 16px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.sono-selection-bar__start:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+@media (min-width: 768px) {
+    /* O Modo Dormir NÃO deve virar uma sidebar fixa como o menu de canais —
+       ele é sempre um overlay que abre/fecha por clique, em qualquer
+       orientação/largura de tela. Sobrescreve especificamente o que o
+       .sheet genérico define lá em cima pra telas largas. */
+    .sono-picker {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        left: auto;
+        width: 340px;
+        max-width: 90vw;
+        height: 100%;
+        max-height: none;
+        transform: translateX(100%);
+        transition: transform var(--transition-slow) var(--ease-snap);
+        border-left: 2px solid var(--bg1);
+        border-right: none;
+        border-radius: 0;
+        z-index: var(--z-sheet);
+        box-shadow: -20px 0 60px rgba(0,0,0,.6);
+        order: initial;
+    }
+
+    .sono-picker.is-open { transform: translateX(0); }
+
+    .sono-picker .sheet__handle { display: none; }
+}
+
