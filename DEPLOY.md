@@ -59,33 +59,21 @@ mkdir -p /nas/midia/Filmes
 mkdir -p /nas/midia/bumpers/filmes   # opcional
 ```
 
-Coloque um poster do canal em `public/assets/images/filmes-poster.jpg` (mesmo tamanho/estilo do `retro-poster.jpg` que já existe).
+Coloque um poster do canal em `public/assets/images/filme-poster.jpg` (mesmo tamanho/estilo do `retro-poster.jpg` que já existe).
 
-## 3. Parar o serviço, recriar o banco, buildar, subir
+## 3. Compilar e reiniciar
+
+Na branch `Frajo`, instale as dependências e compile antes de reiniciar:
 
 ```bash
-ssh servidor@SEU_SERVIDOR
 cd /home/servidor/projetos/TV
-
-# Para o serviço antes de mexer no banco
-sudo systemctl stop canalretro.service
-
-# ATENÇÃO: isso APAGA o schedule/media/filmes/bumpers/chamadas atuais.
-# É necessário porque a tabela `schedule` ganhou colunas novas
-# (bloco_id, slug_serie, seek_fim, ordem_no_bloco, canal) que o
-# init-db.ts anterior não criava.
-# Se quiser, faça backup antes:
-cp data/canalretro.db data/canalretro.db.bak-$(date +%Y%m%d)
-
-npx ts-node src/init-db.ts
-
-# Build TypeScript -> dist/
+npm ci --include=dev
 npm run build
-
-# Sobe o serviço de novo (o próprio index.ts já faz o scanMedia() no start,
-# então filmes/séries/bumpers são escaneados automaticamente)
-sudo systemctl start canalretro.service
+mkdir -p data
+sudo systemctl restart canalretro.service
 ```
+
+Ao iniciar, o CanalRetro cria as tabelas ausentes e adiciona a coluna de canal à grade existente. O catálogo de mídia é preservado. A varredura passa a incluir filmes quando a seção `filmes` está configurada.
 
 ## 4. Conferir que subiu certo
 
@@ -101,15 +89,6 @@ Server listening on http://localhost:3000
 ```
 
 Teste no navegador: o canal "Canal Filmes" deve aparecer no dial/hub junto com os outros. O botão de lua (Modo Dormir) fica ao lado do botão de tela cheia, dentro do player.
-
-## Se algo der errado
-
-Rollback rápido pro banco antigo (perde o schedule dos canais novos, mas volta ao que funcionava):
-```bash
-sudo systemctl stop canalretro.service
-cp data/canalretro.db.bak-AAAAMMDD data/canalretro.db
-sudo systemctl start canalretro.service
-```
 
 ## Nota à parte — processos FFmpeg órfãos
 

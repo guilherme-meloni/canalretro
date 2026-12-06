@@ -466,26 +466,41 @@ function renderChannels(channels) {
         `;
         nodes.channelList.appendChild(li);
 
-        // --- Card no Hub (prateleira de posters) ---
-        const card = document.createElement('div');
+        const card = document.createElement('button');
+        card.type = 'button';
         card.className = `hub-card ${c.slug === 'retro' ? 'is-retro' : ''}`;
         card.onclick = () => { tap(); switchChannel(c.slug); };
-        const poster = c.poster || `https://placehold.co/200x300/3c3836/ebdbb2?text=${c.nome}`;
 
-        let badgeHtml = '';
-        if (c.slug === 'retro' || c.type === 'live') {
-            badgeHtml = '<div class="badge">● AO VIVO</div>';
+        const cover = document.createElement('span');
+        cover.className = 'hub-card-image-container';
+        const initials = document.createElement('span');
+        initials.className = 'hub-card-placeholder';
+        initials.setAttribute('aria-hidden', 'true');
+        initials.textContent = c.nome.trim().split(/\s+/).slice(0, 2)
+            .map(word => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
+        cover.appendChild(initials);
+
+        if (c.poster) {
+            const image = document.createElement('img');
+            image.alt = '';
+            image.loading = 'lazy';
+            image.decoding = 'async';
+            image.addEventListener('error', () => image.remove(), { once: true });
+            image.src = c.poster;
+            cover.appendChild(image);
         }
 
-        card.innerHTML = `
-            <div class="hub-card-image-container">
-                <img src="${poster}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://placehold.co/200x300/3c3836/ebdbb2?text=${encodeURIComponent(c.nome)}';">
-                ${badgeHtml}
-            </div>
-            <div class="hub-card-info">
-                <h3>${c.nome}</h3>
-            </div>
-        `;
+        if (c.type === 'retro' || c.type === 'live') {
+            const badge = document.createElement('span');
+            badge.className = 'badge';
+            badge.textContent = '● AO VIVO';
+            cover.appendChild(badge);
+        }
+
+        const title = document.createElement('span');
+        title.className = 'hub-card-title';
+        title.textContent = c.nome;
+        card.append(cover, title);
         nodes.hubGrid.appendChild(card);
 
         // --- Botão no Dial Sintonizador (elemento-assinatura) ---
@@ -509,11 +524,13 @@ function renderChannels(channels) {
 let syncErrorStreak = 0;
 
 async function sync() {
-    const url = state.currentChannel === 'retro' ? '/api/now' : `/api/canal/${state.currentChannel}/now`;
+    const channel = state.currentChannel;
+    const url = channel === 'retro' ? '/api/now' : `/api/canal/${encodeURIComponent(channel)}/now`;
     try {
         const res = await fetch(url);
         const data = await res.json();
 
+        if (channel !== state.currentChannel) return;
         if (data.error) {
             // Modo dormir terminando é sempre um erro "de verdade" (sem
             // continuação por design) — mostra na hora. Pros outros canais,
@@ -544,11 +561,11 @@ async function sync() {
         }
 
         syncErrorStreak = 0;
-        nodes.playerOffair.classList.remove('is-visible');
+        if (!nodes.player.error) nodes.playerOffair.classList.remove('is-visible');
 
         const isTranscoded = data.caminho.includes('?t=');
 
-        if (data.item_id !== state.currentItemId) {
+        if (data.item_id !== state.currentItemId || nodes.player.error) {
             state.currentItemId = data.item_id;
 
             // Libera o buffer de decodificação do vídeo anterior antes de
@@ -703,6 +720,13 @@ async function switchChannel(slug) {
 window.switchChannel = switchChannel;
 
 /* --- INIT --- */
+
+nodes.player.addEventListener('error', () => {
+    if (!nodes.player.getAttribute('src')) return;
+    setOffairMessage('FALHA NO VÍDEO', 'Tentando reconectar ao canal…', false);
+    nodes.playerOffair.classList.add('is-visible');
+});
+nodes.player.addEventListener('playing', () => nodes.playerOffair.classList.remove('is-visible'));
 
 loadChannels();
 sync();

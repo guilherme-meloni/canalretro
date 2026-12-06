@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>CanalRetro</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>CanalRetro</h1>
+    <form id="server-form">
+      <label for="server">Servidor via Tailscale</label>
+      <input id="server" name="server" type="text" inputmode="url" autocomplete="off"
+             autocapitalize="none" spellcheck="false" aria-describedby="server-help" required
+             placeholder="http://100.x.x.x:3000">
+      <p id="server-help">Conecte o Tailscale no Android e informe o endereço do seu servidor.</p>
+      <button type="submit">Abrir canais</button>
+      <p id="status" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+</body>
+</html>

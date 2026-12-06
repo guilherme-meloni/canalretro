@@ -8,6 +8,7 @@ import fs from 'fs';
 import Database from 'better-sqlite3';
 import ffmpeg from 'fluent-ffmpeg';
 import { CanalConfig } from './types';
+import { initDb } from './init-db';
 import { scanMedia } from './services/scanner';
 import { Scheduler } from './services/scheduler';
 import { MovieScheduler } from './services/movie-scheduler';
@@ -138,7 +139,7 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
         caminho,
         seek_segundos: seek,
         duracao_restante: (channel.end_time - now) / 1000,
-        serie: { nome: serie.nome, thumb: serie.pasta + '/poster.jpg' },
+        serie: { nome: serie.nome, thumb: `/poster/${encodeURIComponent(slug)}` },
         episodio: {
             temporada: media.temporada,
             numero: media.episodio,
@@ -194,7 +195,7 @@ server.get('/api/canais', async () => {
     const channels = Object.entries(config.series).map(([slug, s]) => ({
         slug,
         nome: s.nome,
-        poster: `/poster/${slug}`
+        poster: `/poster/${encodeURIComponent(slug)}`
     }));
 
     return [
@@ -204,22 +205,38 @@ server.get('/api/canais', async () => {
     ];
 });
 
-// Serve posters dynamically from NAS path
+const posterFormats = [
+    ['jpg', 'image/jpeg'],
+    ['jpeg', 'image/jpeg'],
+    ['png', 'image/png'],
+    ['webp', 'image/webp'],
+] as const;
+
+// Look for common artwork names in the configured series folder.
 server.get('/poster/:slug', async (request, reply) => {
     const { slug } = request.params as { slug: string };
-    const serie = config.series[slug];
-    
-    if (!serie) return reply.status(404).send('Not found');
-    
-    const posterPath = path.join(serie.pasta, 'poster.jpg');
-    if (fs.existsSync(posterPath)) {
-        const stream = fs.createReadStream(posterPath);
-        reply.type('image/jpeg');
-        return reply.send(stream);
+    const serie = Object.hasOwn(config.series, slug) ? config.series[slug] : undefined;
+    if (!serie) return reply.code(404).send({ error: 'Poster not found' });
+
+    try {
+        const entries = await fs.promises.readdir(serie.pasta, { withFileTypes: true });
+        for (const basename of ['poster', 'folder']) {
+            for (const [extension, contentType] of posterFormats) {
+                const filename = `${basename}.${extension}`;
+                const entry = entries.find(file =>
+                    (file.isFile() || file.isSymbolicLink()) && file.name.toLowerCase() === filename
+                );
+                if (entry) {
+                    const poster = await fs.promises.open(path.join(serie.pasta, entry.name), 'r');
+                    return reply.type(contentType).send(poster.createReadStream());
+                }
+            }
+        }
+    } catch (error) {
+        request.log.debug({ err: error, slug }, 'Could not read series artwork');
     }
-    
-    // Fallback placeholder
-    return reply.redirect(`https://placehold.co/400x600/3c3836/ebdbb2?text=${encodeURIComponent(serie.nome)}`);
+
+    return reply.code(404).send({ error: 'Poster not found' });
 });
 
 // Streaming: HTTP Range support + On-the-fly Transcoding
@@ -286,14 +303,14 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
                 'Content-Range': `bytes ${start}-${end}/${fileSize}`,
                 'Accept-Ranges': 'bytes',
                 'Content-Length': chunksize,
-                'Content-Type': 'video/mp4',
+                'Content-Type': ext === '.webm' ? 'video/webm' : 'video/mp4',
             };
             reply.code(206).headers(head);
             return reply.send(file);
         } else {
             const head = {
                 'Content-Length': fileSize,
-                'Content-Type': 'video/mp4',
+                'Content-Type': ext === '.webm' ? 'video/webm' : 'video/mp4',
             };
             reply.code(200).headers(head);
             const file = fs.createReadStream(filePath);
@@ -557,6 +574,7 @@ server.post('/api/sono/iniciar', async (request, reply) => {
 // Start Server
 const start = async () => {
     try {
+        initDb();
         // Limpa a fila de itens 'queued' ao iniciar. Isso força uma regeneração completa do schedule com base nas faixas horárias e conteúdo mais recentes do config.
         db.prepare("DELETE FROM schedule WHERE status = 'queued'").run();
         console.log('Fila de agendamento (queued) limpa para sincronização com config.');

@@ -399,9 +399,9 @@ body {
    ============================================================ */
 .hub {
     flex: 1;
-    background-color: var(--bg-void);
+    background: linear-gradient(145deg, var(--bg-hard), var(--bg-void));
     overflow-y: auto;
-    padding: var(--space-4) 0 calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+    padding: var(--space-4) 0 var(--space-6);
     min-height: 0;
 }
 
@@ -430,31 +430,18 @@ body {
     margin-right: 4px;
 }
 
-.hub__hint {
-    font-family: var(--font-display);
-    font-size: .65rem;
-    color: var(--fg-dim);
-    text-transform: uppercase;
-    letter-spacing: .05em;
-    opacity: .7;
-}
-
 .hub-grid {
-    display: flex;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 92px), 1fr));
     gap: var(--space-3);
     padding: 0 var(--space-4) var(--space-2);
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
 }
 
-.hub-grid::-webkit-scrollbar { display: none; }
-
 .hub-card {
-    flex: 0 0 148px;
-    scroll-snap-align: start;
+    min-width: 0;
+    padding: 0;
+    color: inherit;
+    text-align: left;
     background-color: var(--bg1);
     border: 1px solid var(--border-color);
     box-shadow: var(--shadow-hard);
@@ -491,28 +478,38 @@ body {
 .hub-card-image-container {
     position: relative;
     width: 100%;
-    aspect-ratio: 2/3;
+    aspect-ratio: 3 / 4;
     overflow: hidden;
     border-radius: var(--radius-md) var(--radius-md) 0 0;
     background: var(--bg2);
 }
 
-.hub-card-image-container img {
-    display: block;
+.hub-card-image-container img,
+.hub-card-placeholder {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
+}
+
+.hub-card-image-container img {
     object-fit: cover;
 }
 
-.hub-card-info {
-    padding: var(--space-2) var(--space-3);
-    flex-grow: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+.hub-card-placeholder {
+    display: grid;
+    place-items: center;
+    background:
+        repeating-linear-gradient(0deg, transparent 0 4px, rgba(0, 0, 0, .1) 4px 5px),
+        linear-gradient(150deg, var(--bg2), var(--bg-hard));
+    color: var(--accent-bright);
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 6vw, 2.5rem);
+    letter-spacing: .08em;
 }
 
-.hub-card-info h3 {
+.hub-card-title {
+    padding: var(--space-2) var(--space-3);
     margin: 0;
     font-family: var(--font-body);
     font-weight: 600;
@@ -729,8 +726,11 @@ body {
 
     .hub { padding: var(--space-5) 0 var(--space-6); }
     .hub__header { padding: 0 var(--space-5); }
-    .hub-grid { padding: 0 var(--space-5) var(--space-2); gap: var(--space-4); }
-    .hub-card { flex-basis: 190px; }
+    .hub-grid {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr));
+        padding: 0 var(--space-5) var(--space-2);
+        gap: var(--space-4);
+    }
 
     .sheet {
         transform: translateX(0);
@@ -1202,3 +1202,7 @@ body {
     .sono-picker .sheet__handle { display: none; }
 }
 
+
+@media (orientation: landscape) and (max-height: 540px) {
+    .player { max-height: 52svh; }
+}

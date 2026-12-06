@@ -1,7 +1,5 @@
 # Dependências
 node_modules/
-Android/
-android
 
 # Build
 dist/

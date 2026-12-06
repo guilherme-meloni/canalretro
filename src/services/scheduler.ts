@@ -51,6 +51,7 @@ export class Scheduler {
             if (count.count >= 8) break;
 
             const nextBlock = await this.generateNextBlock(startTime);
+            if (nextBlock.length === 0) break;
             for (const item of nextBlock) {
                 db.prepare(`
                     INSERT INTO schedule (bloco_id, tipo, media_id, slug_serie, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)

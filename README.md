@@ -179,7 +179,7 @@ chamadas/
   horadeaventura-ossimpsons/       ← chamada específica de HA anunciando Simpsons
 ```
 
-**Poster** — coloque `poster.jpg` na raiz da pasta da série. O endpoint `/poster/:slug` serve automaticamente.
+**Pôster** — coloque `poster.jpg`, `folder.jpg` ou os equivalentes em JPEG, PNG e WebP na raiz da pasta da série. Sem arte disponível, a grade mostra as iniciais do canal.
 
 ---
 
@@ -263,3 +263,19 @@ O arquivo `PRESERVE.md` documenta as partes críticas que não podem ser alterad
 ## Licença
 
 [MIT](LICENSE)
+
+
+## App Android
+
+O APK carrega o site do próprio servidor via Tailscale. Abra o app e informe o IP ou o nome MagicDNS do servidor. Endereços HTTP sem porta usam a porta 3000.
+
+Para compilar com Node.js 22+, JDK 21 e Android SDK API 36:
+
+```bash
+npm ci
+npm run android:sync
+cd android
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+O APK de teste fica em `android/app/build/outputs/apk/debug/app-debug.apk`.
