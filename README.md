@@ -278,4 +278,10 @@ cd android
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-O APK de teste fica em `android/app/build/outputs/apk/debug/app-debug.apk`.
+O APK de teste fica em `android/app/build/outputs/apk/debug/app-debug.apk`. Com um
+vídeo tocando, use o botão de janela ou a ação Início do Android para abrir
+Picture-in-Picture em dispositivos compatíveis.
+
+O Modo Dormir permite salvar até três listas no navegador ou app, cada uma com
+até cinco itens. O card do Modo Dormir permite voltar à sessão ativa no
+mesmo aparelho. A fila segue o horário do servidor enquanto você estiver fora.

@@ -27,6 +27,7 @@
 
         <activity
             android:name=".PlayerActivity"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false"
             android:theme="@style/AppTheme.NoActionBar" />

@@ -1,6 +1,12 @@
 package com.canalretro.mobile;
 
+import android.app.PictureInPictureParams;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
+import android.os.Build;
+import android.util.Rational;
+import java.util.Collections;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
@@ -18,6 +24,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 public class PlayerActivity extends AppCompatActivity {
     static final String SERVER_URL = "serverUrl";
@@ -28,6 +36,8 @@ public class PlayerActivity extends AppCompatActivity {
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private AlertDialog connectionError;
+    private boolean pictureInPictureAvailable;
+    private boolean videoPlaying;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -47,6 +57,7 @@ public class PlayerActivity extends AppCompatActivity {
         player.getSettings().setAllowFileAccess(false);
         player.getSettings().setAllowContentAccess(false);
         player.setBackgroundColor(0xff1d2021);
+        configurePictureInPicture();
         player.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -74,10 +85,7 @@ public class PlayerActivity extends AppCompatActivity {
                 fullscreenCallback = callback;
                 player.setVisibility(View.INVISIBLE);
                 content.addView(view, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-                WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), content);
-                bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                bars.hide(WindowInsetsCompat.Type.systemBars());
-                ViewCompat.requestApplyInsets(content);
+                hideSystemBars();
             }
 
             @Override
@@ -87,12 +95,16 @@ public class PlayerActivity extends AppCompatActivity {
         });
         content.addView(player, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
-            var safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            if (fullscreenView == null) view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-            else view.setPadding(0, 0, 0, 0);
+            var safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+            if (fullscreenView == null && !inPictureInPicture()) {
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            } else {
+                view.setPadding(0, 0, 0, 0);
+            }
             return insets;
         });
         setContentView(content);
+        hideSystemBars();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -103,6 +115,78 @@ public class PlayerActivity extends AppCompatActivity {
             }
         });
         player.loadUrl(url);
+    }
+
+    private void configurePictureInPicture() {
+        pictureInPictureAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
+        if (!pictureInPictureAvailable) return;
+
+        String origin = server.getScheme() + "://" + server.getEncodedAuthority();
+        WebViewCompat.addWebMessageListener(player, "CanalRetroAndroid", Collections.singleton(origin),
+            (view, message, sourceOrigin, isMainFrame, reply) -> {
+                if (!isMainFrame || !sameOrigin(sourceOrigin)) return;
+                String action = message.getData();
+                if ("enter".equals(action)) {
+                    enterVideoWindow();
+                } else if ("ready".equals(action) || "idle".equals(action)) {
+                    boolean playing = "ready".equals(action);
+                    if (videoPlaying == playing) return;
+                    videoPlaying = playing;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setPictureInPictureParams(pictureInPictureParams());
+                    }
+                }
+            });
+    }
+
+    private PictureInPictureParams pictureInPictureParams() {
+        PictureInPictureParams.Builder params = new PictureInPictureParams.Builder()
+            .setAspectRatio(new Rational(16, 9));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.setAutoEnterEnabled(videoPlaying);
+        return params.build();
+    }
+
+    private void enterVideoWindow() {
+        if (!pictureInPictureAvailable || !videoPlaying || isFinishing() || inPictureInPicture()) return;
+        try {
+            enterPictureInPictureMode(pictureInPictureParams());
+        } catch (IllegalStateException | IllegalArgumentException ignored) {
+            // Android can disable PiP individually for an app.
+        }
+    }
+
+    private boolean inPictureInPicture() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode();
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) enterVideoWindow();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean active, Configuration configuration) {
+        super.onPictureInPictureModeChanged(active, configuration);
+        if (player == null) return;
+        player.evaluateJavascript("document.documentElement.classList.toggle('android-pip', " + active + ")", null);
+        if (!active) hideSystemBars();
+        ViewCompat.requestApplyInsets(content);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && content != null) hideSystemBars();
+    }
+
+    private void hideSystemBars() {
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), content);
+        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(WindowInsetsCompat.Type.systemBars());
+        ViewCompat.requestApplyInsets(content);
     }
 
     private boolean sameOrigin(Uri target) {
@@ -135,8 +219,7 @@ public class PlayerActivity extends AppCompatActivity {
         WebChromeClient.CustomViewCallback callback = fullscreenCallback;
         fullscreenCallback = null;
         player.setVisibility(View.VISIBLE);
-        WindowCompat.getInsetsController(getWindow(), content).show(WindowInsetsCompat.Type.systemBars());
-        ViewCompat.requestApplyInsets(content);
+        hideSystemBars();
         callback.onCustomViewHidden();
     }
 

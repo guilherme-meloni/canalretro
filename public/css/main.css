@@ -1206,3 +1206,50 @@ body {
 @media (orientation: landscape) and (max-height: 540px) {
     .player { max-height: 52svh; }
 }
+
+.sono-hub-card {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+    padding: var(--space-3);
+    background: var(--bg1);
+    border: 1px solid var(--purple);
+    border-radius: var(--radius-md);
+}
+.sono-hub-card strong { margin-right: auto; }
+.sono-hub-card button,
+.sono-saved button,
+.sono-saved select {
+    min-height: 2.75rem;
+    padding: 0 var(--space-3);
+    color: var(--fg);
+    background: var(--bg-hard);
+    border: 1px solid var(--bg3);
+    border-radius: var(--radius-md);
+    font: inherit;
+}
+.sono-hub-card .sono-hub-card__resume { border-color: var(--accent); }
+.sono-saved { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
+.sono-saved__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sono-saved p { margin: 0; color: var(--fg2); }
+.sono-saved p:empty { display: none; }
+.sono-saved button:disabled { opacity: .55; }
+.icon-btn[hidden] { display: none; }
+
+.player:fullscreen { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
+html.android-pip .signal-frame,
+html.android-pip .player {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+}
+html.android-pip .player > :not(video),
+html.android-pip .tuner,
+html.android-pip .hub,
+html.android-pip .sheet,
+html.android-pip .scrim { display: none; }

@@ -95,10 +95,6 @@ async function toggleFullscreen() {
                 // Fallback específico iOS Safari
                 video.webkitEnterFullscreen();
             }
-            // Tentativa de lock de orientação
-            if (screen.orientation && screen.orientation.lock) {
-                await screen.orientation.lock('landscape').catch(() => {});
-            }
         } else {
             if (document.exitFullscreen) {
                 await document.exitFullscreen();
@@ -108,6 +104,33 @@ async function toggleFullscreen() {
         console.error('Erro ao alternar fullscreen:', err);
     }
 }
+
+const nativePip = window.CanalRetroAndroid;
+const pipButton = document.getElementById('btn-pip');
+pipButton.hidden = !nativePip && !document.pictureInPictureEnabled;
+
+function updatePipAvailability() {
+    const playing = !nodes.player.paused && !nodes.player.ended && nodes.player.readyState >= 2;
+    pipButton.disabled = !playing;
+    nativePip?.postMessage(playing ? 'ready' : 'idle');
+}
+
+for (const event of ['playing', 'pause', 'ended', 'emptied', 'error']) {
+    nodes.player.addEventListener(event, updatePipAvailability);
+}
+updatePipAvailability();
+
+pipButton.onclick = async () => {
+    if (nativePip) {
+        nativePip.postMessage('enter');
+    } else {
+        try {
+            await nodes.player.requestPictureInPicture();
+        } catch (error) {
+            console.error('Não foi possível abrir a janela de vídeo', error);
+        }
+    }
+};
 
 let skipInFlight = false;
 
@@ -153,11 +176,105 @@ let sonoCatalogoCache = null; // evita rebuscar toda vez que reabre na mesma ses
 let sonoSelecionados = []; // { tipo, id, titulo, key } — máximo 5, na ordem escolhida
 const SONO_MAX_ITENS = 5;
 
+const SONO_LISTAS_KEY = 'canalretro_sono_listas';
+const SONO_SESSAO_KEY = 'canalretro_sono_sessao';
+const sonoSlot = document.getElementById('sono-playlist-slot');
+const sonoCarregar = document.getElementById('sono-playlist-load');
+const sonoSalvar = document.getElementById('sono-playlist-save');
+const sonoStatus = document.getElementById('sono-status');
+let sonoSessao = lerSonoLocal(SONO_SESSAO_KEY);
+let podeRetomarSono = false;
+
+function lerSonoLocal(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key));
+    } catch {
+        return null;
+    }
+}
+
+function listasSono() {
+    const saved = lerSonoLocal(SONO_LISTAS_KEY);
+    return Array.from({ length: 3 }, (_, i) => Array.isArray(saved?.[i]) ? saved[i] : []);
+}
+
+function atualizarListasSono() {
+    const index = Number(sonoSlot.value);
+    const listas = listasSono();
+    sonoSlot.replaceChildren(...listas.map((itens, i) =>
+        new Option(`Lista ${i + 1} · ${itens.length ? `${itens.length} itens` : 'vazia'}`, i)
+    ));
+    sonoSlot.value = String(index);
+    sonoCarregar.disabled = listas[index].length === 0;
+    sonoSalvar.disabled = sonoSelecionados.length === 0;
+}
+
+sonoSlot.onchange = atualizarListasSono;
+sonoSalvar.onclick = () => {
+    const listas = listasSono();
+    const index = Number(sonoSlot.value);
+    listas[index] = sonoSelecionados;
+    try {
+        localStorage.setItem(SONO_LISTAS_KEY, JSON.stringify(listas));
+        sonoStatus.textContent = `Lista ${index + 1} salva neste aparelho.`;
+        atualizarListasSono();
+    } catch {
+        sonoStatus.textContent = 'O navegador não conseguiu salvar a lista.';
+    }
+};
+
+sonoCarregar.onclick = () => {
+    sonoSelecionados = listasSono()[Number(sonoSlot.value)].slice(0, SONO_MAX_ITENS);
+    if (sonoCatalogoCache) renderSonoCatalogo(sonoCatalogoCache);
+    reaplicarSelecaoVisual();
+    atualizarBarraSelecao();
+    sonoStatus.textContent = 'Lista carregada.';
+};
+
+async function atualizarRetomadaSono() {
+    const sessao = sonoSessao;
+    if (!sessao) return;
+    try {
+        const response = await fetch('/api/canal/dormir/now');
+        if (!response.ok) return;
+        const atual = await response.json();
+        if (sonoSessao === sessao) podeRetomarSono = atual.sessao === sessao;
+    } catch {
+        // Mantém o estado da última consulta bem-sucedida.
+    }
+}
+
+function renderSonoCard() {
+    const card = document.createElement('section');
+    card.className = 'sono-hub-card';
+    const title = document.createElement('strong');
+    title.textContent = 'Modo Dormir';
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.textContent = 'Escolher playlist';
+    action.onclick = () => window.toggleSonoPicker(true);
+    card.append(title, action);
+    if (podeRetomarSono) {
+        const resume = document.createElement('button');
+        resume.type = 'button';
+        resume.className = 'sono-hub-card__resume';
+        resume.textContent = 'Voltar a assistir';
+        resume.onclick = async () => {
+            await atualizarRetomadaSono();
+            if (podeRetomarSono) await switchChannel('dormir');
+            else loadChannels();
+        };
+        card.insertBefore(resume, action);
+    }
+    nodes.hubGrid.prepend(card);
+}
+
 window.toggleSonoPicker = async function(open) {
     nodes.sonoPicker.classList.toggle('is-open', open);
     nodes.sonoScrim.classList.toggle('is-visible', open);
     if (open) {
         sonoSelecionados = [];
+        sonoStatus.textContent = '';
         await loadSonoCatalogo();
         atualizarBarraSelecao();
     }
@@ -334,6 +451,7 @@ function atualizarBarraSelecao() {
         };
     });
 
+    atualizarListasSono();
     nodes.btnSonoComecar.disabled = total === 0;
     nodes.btnSonoComecar.textContent = total > 0 ? `Começar (${total})` : 'Começar';
 }
@@ -353,16 +471,26 @@ async function iniciarSonoMultiplo() {
 
     nodes.btnSonoComecar.disabled = true;
     try {
-        await fetch('/api/sono/iniciar', {
+        const response = await fetch('/api/sono/iniciar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ itens: sonoSelecionados.map(({ tipo, id }) => ({ tipo, id })) })
         });
+        const data = await response.json();
+        if (!response.ok || !data.sessao) throw new Error(data.error || 'Não foi possível iniciar a sessão.');
+        sonoSessao = data.sessao;
+        podeRetomarSono = true;
+        try {
+            localStorage.setItem(SONO_SESSAO_KEY, JSON.stringify(sonoSessao));
+        } catch {
+            // A reprodução ainda funciona nesta página.
+        }
         window.toggleSonoPicker(false);
+        if (state.currentChannel === 'dormir') state.currentItemId = null;
         nodes.playerOffair.classList.remove('is-visible');
         switchChannel('dormir');
     } catch (e) {
-        console.error('Falha ao iniciar modo dormir', e);
+        sonoStatus.textContent = e.message || 'Não foi possível iniciar a sessão.';
         nodes.btnSonoComecar.disabled = false;
     }
 }
@@ -441,6 +569,12 @@ async function loadChannels() {
         const channels = await res.json();
 
         renderChannels(channels);
+        const visible = podeRetomarSono;
+        await atualizarRetomadaSono();
+        if (visible !== podeRetomarSono) {
+            nodes.hubGrid.querySelector('.sono-hub-card')?.remove();
+            renderSonoCard();
+        }
     } catch (e) {
         console.error('Falha ao carregar canais', e);
     }
@@ -519,6 +653,7 @@ function renderChannels(channels) {
             tunerBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
         }
     });
+    renderSonoCard();
 }
 
 let syncErrorStreak = 0;
@@ -552,6 +687,10 @@ async function sync() {
             state.currentItemId = null;
 
             if (state.currentChannel === 'dormir') {
+                if (podeRetomarSono) {
+                    podeRetomarSono = false;
+                    void loadChannels();
+                }
                 setOffairMessage('SINAL ENCERRADO', 'Boa noite.', true);
             } else {
                 setOffairMessage('CANAL INDISPONÍVEL', 'Sem conteúdo neste canal no momento.', false);
@@ -753,6 +892,9 @@ document.body.addEventListener('click', () => {
 
 // Pausar poll quando aba não está visível (MELHORIA RECOMENDADA)
 document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) sync();
+    if (!document.hidden) {
+        sync();
+        if (sonoSessao) loadChannels();
+    }
 });
 

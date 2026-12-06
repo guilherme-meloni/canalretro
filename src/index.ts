@@ -6,7 +6,9 @@ import fastifyView from '@fastify/view';
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import ffmpeg from 'fluent-ffmpeg';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { CanalConfig } from './types';
 import { initDb } from './init-db';
 import { scanMedia } from './services/scanner';
@@ -179,6 +181,7 @@ async function getLinearNow(canal: string) {
 
     return {
         item_id: current.id,
+        ...(canal === 'dormir' ? { sessao: current.bloco_id } : {}),
         tipo: current.tipo,
         caminho,
         seek_segundos: seek,
@@ -323,51 +326,42 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
         // Non-native format (AVI, MKV, etc) -> Transcode on the fly
         console.log(`Transcoding on-the-fly: ${path.basename(filePath)} from ${startTime}s`);
 
-        let finished = false;
+        const seek = Number.isFinite(startTime) ? Math.max(0, startTime) : 0;
+        const process = spawn('ffmpeg', [
+            '-nostdin', '-hide_banner', '-loglevel', 'error',
+            '-ss', String(seek), '-threads', '2', '-i', filePath,
+            '-map', '0:v:0', '-map', '0:a:0?',
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
+            '-threads', '2', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+            '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+            '-frag_duration', '500000', '-flush_packets', '1', '-f', 'mp4', 'pipe:1'
+        ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
-        const command = ffmpeg(filePath)
-            .seekInput(startTime)
-            .format('mp4')
-            .videoCodec('libx264')
-            .audioCodec('aac')
-            .outputOptions([
-                '-movflags frag_keyframe+empty_moov+default_base_moof',
-                '-preset ultrafast',
-                '-tune zerolatency',
-                '-threads 0',
-                '-crf 23',
-                '-pix_fmt yuv420p' // Compatibility for some players
-            ])
-            .on('error', (err) => {
-                if (err.message.includes('SIGKILL') || err.message.includes('Output stream closed')) {
-                    return; // Ignore expected terminations
-                }
-                console.error('FFmpeg Error:', err.message);
-            })
-            .on('end', () => { finished = true; });
-
-        // CRÍTICO: mata o processo FFmpeg quando o cliente desconecta
-        // (troca de canal, skip, fechar app). Sem isso, cada skip rápido
-        // deixa um processo FFmpeg órfão rodando indefinidamente no servidor,
-        // consumindo CPU/RAM e degradando o stream de todo mundo até travar.
-        request.raw.on('close', () => {
-            if (!finished) {
-                try {
-                    command.kill('SIGKILL');
-                    console.log(`FFmpeg killed (client disconnected): ${path.basename(filePath)}`);
-                } catch {
-                    // processo já pode ter terminado, ignora
-                }
+        let cancelled = false;
+        const cancel = () => {
+            if (!reply.raw.writableFinished && process.exitCode === null && process.signalCode === null) {
+                cancelled = true;
+                process.kill('SIGKILL');
+            }
+        };
+        reply.raw.once('close', cancel);
+        let stderr = '';
+        process.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
+        process.once('close', (code, signal) => {
+            reply.raw.off('close', cancel);
+            if (!cancelled && (code !== 0 || signal)) {
+                request.log.error({ code, signal, stderr, file: path.basename(filePath) }, 'FFmpeg transcode failed');
             }
         });
 
-        reply.headers({
-            'Content-Type': 'video/mp4',
-            'Cache-Control': 'no-cache',
-            'Connection': 'keep-alive'
-        });
+        try {
+            await once(process, 'spawn');
+        } catch (error) {
+            request.log.error({ err: error }, 'Could not start FFmpeg');
+            return reply.code(503).send('Transcodificação indisponível');
+        }
 
-        return reply.send(command.pipe());
+        return reply.type('video/mp4').header('Cache-Control', 'no-store').send(process.stdout);
     }
 }
 
@@ -544,31 +538,32 @@ server.post('/api/sono/iniciar', async (request, reply) => {
 
     // Só uma sessão por vez no modo dormir — limpa a anterior e recria do
     // zero, encadeando os itens em sequência (fim de um = início do próximo).
-    db.prepare("DELETE FROM schedule WHERE canal = 'dormir'").run();
+    const blocoId = randomUUID();
+    db.transaction(() => {
+        db.prepare("DELETE FROM schedule WHERE canal = 'dormir'").run();
+        let cursor = Date.now();
 
-    const now = Date.now();
-    const blocoId = `dormir_${now}`;
-    let cursor = now;
+        for (const [index, r] of resolvidos.entries()) {
+            const { tipo, item } = r!;
+            const inicio = cursor;
+            const fim = cursor + item.duracao_segundos * 1000;
 
-    for (const [index, r] of resolvidos.entries()) {
-        const { tipo, item } = r!;
-        const inicio = cursor;
-        const fim = cursor + item.duracao_segundos * 1000;
+            db.prepare(`
+                INSERT INTO schedule (bloco_id, tipo, media_id, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
+                VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'queued', NULL, ?, 'dormir')
+            `).run(
+                blocoId,
+                tipo === 'filme' ? 'filme' : 'episodio_completo',
+                item.id, item.caminho_arquivo, item.duracao_segundos,
+                inicio, fim, index + 1
+            );
 
-        db.prepare(`
-            INSERT INTO schedule (bloco_id, tipo, media_id, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
-            VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'queued', NULL, ?, 'dormir')
-        `).run(
-            blocoId,
-            tipo === 'filme' ? 'filme' : 'episodio_completo',
-            item.id, item.caminho_arquivo, item.duracao_segundos,
-            inicio, fim, index + 1
-        );
+            cursor = fim;
+        }
 
-        cursor = fim;
-    }
+    })();
 
-    return { success: true };
+    return { success: true, sessao: blocoId };
 });
 
 // Start Server
@@ -576,7 +571,7 @@ const start = async () => {
     try {
         initDb();
         // Limpa a fila de itens 'queued' ao iniciar. Isso força uma regeneração completa do schedule com base nas faixas horárias e conteúdo mais recentes do config.
-        db.prepare("DELETE FROM schedule WHERE status = 'queued'").run();
+        db.prepare("DELETE FROM schedule WHERE status = 'queued' AND canal != 'dormir'").run();
         console.log('Fila de agendamento (queued) limpa para sincronização com config.');
 
         // Inicia o servidor Fastify.

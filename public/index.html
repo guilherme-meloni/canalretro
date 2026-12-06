@@ -34,6 +34,9 @@
                         <button id="btn-sono" class="icon-btn" aria-label="Modo Dormir">
                             <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9.37 5.51A7.35 7.35 0 0 0 9.1 7.5c0 4.08 3.32 7.4 7.4 7.4.68 0 1.35-.09 1.99-.27A7.5 7.5 0 1 1 9.37 5.51z"/></svg>
                         </button>
+                        <button id="btn-pip" class="icon-btn" aria-label="Abrir vídeo em janela" title="Vídeo em janela" hidden>
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h18v14H3zm2 2v10h14V7zm7 4h5v4h-5z"/></svg>
+                        </button>
                         <button id="btn-fullscreen" class="icon-btn" aria-label="Tela Cheia">
                             <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
                         </button>
@@ -116,6 +119,15 @@
                 <span class="sheet__eyebrow">// MODO DORMIR</span>
                 <h2 class="sheet__title">O que você quer ver?</h2>
                 <p class="sono-picker__hint">Escolha até 5 episódios ou filmes. Quando a fila terminar, o sinal encerra — sem continuar sozinho.</p>
+            </div>
+            <div class="sono-saved">
+                <label for="sono-playlist-slot">Lista salva</label>
+                <select id="sono-playlist-slot"></select>
+                <div class="sono-saved__actions">
+                    <button id="sono-playlist-load" type="button">Carregar</button>
+                    <button id="sono-playlist-save" type="button">Salvar seleção</button>
+                </div>
+                <p id="sono-status" role="status"></p>
             </div>
             <div id="sono-grid" class="sono-grid">
                 <!-- Injetado via JS -->
