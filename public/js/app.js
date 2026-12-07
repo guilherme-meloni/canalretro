@@ -38,7 +38,6 @@ const nodes = {
     next: document.getElementById('info-next'),
     nextGuide: document.getElementById('info-guide-next'),
     startTime: document.getElementById('info-start-time'),
-    countdown: document.getElementById('info-countdown'),
     audioStatus: document.getElementById('player-audio-status'),
     badge: document.getElementById('info-badge'),
     btnSkip: document.getElementById('btn-skip'),
@@ -67,44 +66,29 @@ function tap() {
 /* --- PLAYER HUD (Seção 4.1) --- */
 
 const playerFrame = document.getElementById('player-container');
-let nextProgramme = null;
+let volumeWasSet = false;
 const programmeClock = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 function updateNextProgramme(upcoming) {
-    nextProgramme = upcoming && Number.isFinite(upcoming.em_segundos)
-        ? { at: performance.now() + upcoming.em_segundos * 1000 }
-        : null;
-    nodes.nextGuide.hidden = !nextProgramme || !upcoming.titulo;
+    const scheduledTime = Number.isFinite(upcoming?.inicio)
+        ? upcoming.inicio
+        : Number.isFinite(upcoming?.em_segundos) ? Date.now() + upcoming.em_segundos * 1000 : null;
+
+    nodes.nextGuide.hidden = scheduledTime === null || !upcoming?.titulo;
     nodes.next.textContent = upcoming?.titulo || '';
-    if (Number.isFinite(upcoming?.inicio)) {
-        const start = new Date(upcoming.inicio);
-        nodes.startTime.dateTime = start.toISOString();
-        nodes.startTime.textContent = programmeClock.format(start);
-    } else {
+    if (scheduledTime === null) {
         nodes.startTime.removeAttribute('datetime');
         nodes.startTime.textContent = '';
+    } else {
+        const start = new Date(scheduledTime);
+        nodes.startTime.dateTime = start.toISOString();
+        nodes.startTime.textContent = programmeClock.format(start);
     }
-    updateCountdown();
-}
-let volumeWasSet = false;
-
-function updateCountdown() {
-    nodes.countdown.textContent = nextProgramme
-        ? `Em ${formatCountdown(Math.max(0, Math.ceil((nextProgramme.at - performance.now()) / 1000)))}`
-        : '';
-}
-
-function formatCountdown(seconds) {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor(seconds / 60) % 60;
-    const remaining = String(seconds % 60).padStart(2, '0');
-    return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${remaining}` : `${minutes}:${remaining}`;
 }
 
 function showOverlay() {
     playerFrame.classList.add('is-hud-visible');
     nodes.overlay.classList.add('is-visible');
-    updateCountdown();
     clearTimeout(state.hideTimer);
     state.hideTimer = setTimeout(() => {
         playerFrame.classList.remove('is-hud-visible');
@@ -116,9 +100,6 @@ function showOverlay() {
 playerFrame.addEventListener('pointerdown', showOverlay, { passive: true });
 playerFrame.addEventListener('pointermove', showOverlay, { passive: true });
 playerFrame.addEventListener('focusin', showOverlay);
-setInterval(() => {
-    if (playerFrame.classList.contains('is-hud-visible')) updateCountdown();
-}, 1000);
 showOverlay();
 
 /* --- FULLSCREEN (Seção 4.1) --- */

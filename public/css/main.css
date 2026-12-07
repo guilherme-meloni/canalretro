@@ -1364,12 +1364,6 @@ html.android-app .sheet {
 .player__topbar:has(:focus-visible) { opacity: 1; }
 .player.is-hud-visible .player__topbar .icon-btn,
 .player__topbar:has(:focus-visible) .icon-btn { pointer-events: auto; }
-.player__countdown {
-    color: var(--fg2);
-    font-size: .74rem;
-    margin: 2px 0 0;
-}
-.player__countdown:empty { display: none; }
 .player__audio-status {
     color: var(--yellow-b);
     font-size: .76rem;
@@ -1399,7 +1393,6 @@ html.android-app #btn-skip { right: max(14px, calc(var(--camera-right, 0px) + 12
 .player__guide-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
 .player__guide-meta time { color: var(--fg); font-size: .84rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .player__guide-meta time:empty { display: none; }
-.player__guide-meta .player__countdown { margin: 0; font-variant-numeric: tabular-nums; }
 .player__guide-next .player__next {
     margin: 2px 0 0;
     color: var(--fg);
