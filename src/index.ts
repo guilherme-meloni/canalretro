@@ -3,15 +3,20 @@ import fastifyStatic from '@fastify/static';
 import fastifyCookie from '@fastify/cookie';
 import fastifySession from '@fastify/session';
 import fastifyView from '@fastify/view';
+import fastifyWebsocket from '@fastify/websocket';
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import ffmpeg from 'fluent-ffmpeg';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { CanalConfig } from './types';
+import { initDb } from './init-db';
 import { scanMedia } from './services/scanner';
 import { Scheduler } from './services/scheduler';
 import { MovieScheduler } from './services/movie-scheduler';
 import { SeriesScheduler } from './services/series-scheduler';
+import { openRemoteAudio, remoteRoutes } from './services/remote';
 
 const configPath = path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
@@ -24,7 +29,23 @@ const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('busy_timeout = 5000');
 
-const server = fastify({ logger: true });
+const server = fastify({
+    logger: {
+        serializers: {
+            req(request) {
+                return {
+                    method: request.method,
+                    url: request.url?.replace(/([?&]audio=)[^&]*/g, '$1[oculto]'),
+                    host: request.host,
+                    remoteAddress: request.ip,
+                    remotePort: request.socket?.remotePort,
+                };
+            },
+        },
+    },
+});
+server.register(fastifyWebsocket, { options: { maxPayload: 4096, perMessageDeflate: false } });
+server.register(remoteRoutes);
 
 // Schedulers
 const scheduler = new Scheduler(config);
@@ -56,6 +77,17 @@ function isNative(filePath: string): boolean {
     return ['.mp4', '.m4v', '.webm'].includes(ext);
 }
 
+function nextProgram(item: { tipo: string; media_id: number | null; start_time: number } | undefined, now: number) {
+    if (!item?.media_id) return null;
+    const table = item.tipo === 'filme' ? 'filmes' : 'media';
+    const media = db.prepare(`SELECT titulo FROM ${table} WHERE id = ?`).get(item.media_id) as { titulo: string } | undefined;
+    return {
+        titulo: media?.titulo || (item.tipo === 'filme' ? 'Filme' : 'Episódio'),
+        inicio: item.start_time,
+        em_segundos: Math.max(0, (item.start_time - now) / 1000)
+    };
+}
+
 // API: Now Playing (Modo 1)
 server.get('/api/now', async (request, reply) => {
     const now = Date.now();
@@ -70,6 +102,12 @@ server.get('/api/now', async (request, reply) => {
     const mediaInfo = current.media_id ? db.prepare("SELECT * FROM media WHERE id = ?").get(current.media_id) as any : null;
     const next = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(current.end_time) as any;
     
+    const nextEpisode = db.prepare(`
+        SELECT tipo, media_id, start_time FROM schedule
+        WHERE canal = 'retro' AND tipo = 'episodio_parte' AND ordem_no_bloco = 1
+        AND start_time >= ? ORDER BY start_time LIMIT 1
+    `).get(current.end_time) as Parameters<typeof nextProgram>[0];
+
     let serie = null;
     let episodio = null;
 
@@ -96,6 +134,7 @@ server.get('/api/now', async (request, reply) => {
         serie,
         episodio,
         proximo: next ? { tipo: next.tipo, nome: next.tipo === 'episodio_parte' ? 'Episódio' : next.tipo } : null,
+        proximo_programa: nextProgram(nextEpisode, now),
         faixa_atual: current.faixa_horaria
     };
 });
@@ -138,14 +177,15 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
         caminho,
         seek_segundos: seek,
         duracao_restante: (channel.end_time - now) / 1000,
-        serie: { nome: serie.nome, thumb: serie.pasta + '/poster.jpg' },
+        serie: { nome: serie.nome, thumb: `/poster/${encodeURIComponent(slug)}` },
         episodio: {
             temporada: media.temporada,
             numero: media.episodio,
             titulo: media.titulo,
             progress: `ep ${currentProgress} de ${totalEpisodes.count}`
         },
-        proximo
+        proximo,
+        proximo_programa: proximo ? { titulo: proximo.titulo, inicio: channel.end_time, em_segundos: (channel.end_time - now) / 1000 } : null
     };
 });
 
@@ -157,7 +197,13 @@ async function getLinearNow(canal: string) {
     const current = db.prepare("SELECT * FROM schedule WHERE canal = ? AND start_time <= ? AND end_time > ?").get(canal, now, now) as any;
 
     if (!current) {
-        return { error: 'Nothing playing' };
+        const ended = canal === 'dormir' ? db.prepare(
+            "SELECT bloco_id, end_time FROM schedule WHERE canal = 'dormir' ORDER BY end_time DESC LIMIT 1"
+        ).get() as { bloco_id: string; end_time: number } | undefined : undefined;
+        return {
+            error: 'Nothing playing',
+            ...(ended && ended.end_time <= now ? { sessaoEncerrada: ended.bloco_id } : {})
+        };
     }
 
     let info: any = null;
@@ -173,11 +219,18 @@ async function getLinearNow(canal: string) {
     // 'dormir' automaticamente (só o próprio usuário, escolhendo de novo).
     const next = db.prepare("SELECT * FROM schedule WHERE canal = ? AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(canal, current.end_time) as any;
 
+    const scheduledProgram = canal === 'filmes' ? db.prepare(`
+        SELECT tipo, media_id, start_time FROM schedule
+        WHERE canal = 'filmes' AND tipo = 'filme' AND ordem_no_bloco = 1
+        AND start_time >= ? ORDER BY start_time LIMIT 1
+    `).get(current.end_time) as Parameters<typeof nextProgram>[0] : next;
+
     const seek = (now - current.start_time) / 1000 + current.seek_inicio;
     const caminho = isNative(current.caminho_arquivo) ? `/stream/${current.id}` : `/stream/${current.id}?t=${seek}`;
 
     return {
         item_id: current.id,
+        ...(canal === 'dormir' ? { sessao: current.bloco_id } : {}),
         tipo: current.tipo,
         caminho,
         seek_segundos: seek,
@@ -185,6 +238,7 @@ async function getLinearNow(canal: string) {
         serie: info ? { nome: info.titulo, thumb: info.thumb_path } : null,
         episodio: info ? { titulo: info.titulo, sinopse: info.sinopse } : null,
         proximo: next ? { tipo: next.tipo, nome: next.tipo === 'filme' ? 'Filme' : (next.tipo === 'bumper' ? 'Comercial' : next.tipo) } : null,
+        proximo_programa: nextProgram(scheduledProgram, now),
         faixa_atual: current.faixa_horaria
     };
 }
@@ -194,7 +248,7 @@ server.get('/api/canais', async () => {
     const channels = Object.entries(config.series).map(([slug, s]) => ({
         slug,
         nome: s.nome,
-        poster: `/poster/${slug}`
+        poster: `/poster/${encodeURIComponent(slug)}`
     }));
 
     return [
@@ -204,41 +258,57 @@ server.get('/api/canais', async () => {
     ];
 });
 
-// Serve posters dynamically from NAS path
+const posterFormats = [
+    ['jpg', 'image/jpeg'],
+    ['jpeg', 'image/jpeg'],
+    ['png', 'image/png'],
+    ['webp', 'image/webp'],
+] as const;
+
+// Look for common artwork names in the configured series folder.
 server.get('/poster/:slug', async (request, reply) => {
     const { slug } = request.params as { slug: string };
-    const serie = config.series[slug];
-    
-    if (!serie) return reply.status(404).send('Not found');
-    
-    const posterPath = path.join(serie.pasta, 'poster.jpg');
-    if (fs.existsSync(posterPath)) {
-        const stream = fs.createReadStream(posterPath);
-        reply.type('image/jpeg');
-        return reply.send(stream);
+    const serie = Object.hasOwn(config.series, slug) ? config.series[slug] : undefined;
+    if (!serie) return reply.code(404).send({ error: 'Poster not found' });
+
+    try {
+        const entries = await fs.promises.readdir(serie.pasta, { withFileTypes: true });
+        for (const basename of ['poster', 'folder']) {
+            for (const [extension, contentType] of posterFormats) {
+                const filename = `${basename}.${extension}`;
+                const entry = entries.find(file =>
+                    (file.isFile() || file.isSymbolicLink()) && file.name.toLowerCase() === filename
+                );
+                if (entry) {
+                    const poster = await fs.promises.open(path.join(serie.pasta, entry.name), 'r');
+                    return reply.type(contentType).send(poster.createReadStream());
+                }
+            }
+        }
+    } catch (error) {
+        request.log.debug({ err: error, slug }, 'Could not read series artwork');
     }
-    
-    // Fallback placeholder
-    return reply.redirect(`https://placehold.co/400x600/3c3836/ebdbb2?text=${encodeURIComponent(serie.nome)}`);
+
+    return reply.code(404).send({ error: 'Poster not found' });
 });
 
 // Streaming: HTTP Range support + On-the-fly Transcoding
 server.get('/stream/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const { t } = request.query as { t?: string };
+    const { t, audio } = request.query as { t?: string; audio?: string };
     const item = db.prepare("SELECT * FROM schedule WHERE id = ?").get(id) as any;
 
     if (!item) return reply.status(404).send('Not found');
-    return streamFile(item.caminho_arquivo, parseFloat(t || '0'), request, reply);
+    return streamFile(item.caminho_arquivo, parseFloat(t || '0'), request, reply, audio);
 });
 
 server.get('/stream/canal/:slug/:media_id', async (request, reply) => {
     const { media_id } = request.params as { media_id: string };
-    const { t } = request.query as { t?: string };
+    const { t, audio } = request.query as { t?: string; audio?: string };
     const media = db.prepare("SELECT * FROM media WHERE id = ?").get(media_id) as any;
 
     if (!media) return reply.status(404).send('Not found');
-    return streamFile(media.caminho_arquivo, parseFloat(t || '0'), request, reply);
+    return streamFile(media.caminho_arquivo, parseFloat(t || '0'), request, reply, audio);
 });
 
 // Disk Warm-up: pre-open next file when current is near end
@@ -258,13 +328,13 @@ setInterval(() => {
     }
 }, 10000);
 
-async function streamFile(filePath: string, startTime: number, request: any, reply: any) {
+async function streamFile(filePath: string, startTime: number, request: any, reply: any, audioKey?: string) {
     if (!fs.existsSync(filePath)) return reply.status(404).send('File not found');
 
     const ext = path.extname(filePath).toLowerCase();
     const isNative = ['.mp4', '.m4v', '.webm'].includes(ext);
 
-    if (isNative) {
+    if (isNative && audioKey === undefined) {
         const stat = fs.statSync(filePath);
         const fileSize = stat.size;
         const range = request.headers.range;
@@ -286,14 +356,14 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
                 'Content-Range': `bytes ${start}-${end}/${fileSize}`,
                 'Accept-Ranges': 'bytes',
                 'Content-Length': chunksize,
-                'Content-Type': 'video/mp4',
+                'Content-Type': ext === '.webm' ? 'video/webm' : 'video/mp4',
             };
             reply.code(206).headers(head);
             return reply.send(file);
         } else {
             const head = {
                 'Content-Length': fileSize,
-                'Content-Type': 'video/mp4',
+                'Content-Type': ext === '.webm' ? 'video/webm' : 'video/mp4',
             };
             reply.code(200).headers(head);
             const file = fs.createReadStream(filePath);
@@ -304,53 +374,58 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
         }
     } else {
         // Non-native format (AVI, MKV, etc) -> Transcode on the fly
-        console.log(`Transcoding on-the-fly: ${path.basename(filePath)} from ${startTime}s`);
+        request.log.debug({ file: path.basename(filePath), startTime, audioOnly: audioKey !== undefined }, 'Starting FFmpeg');
 
-        let finished = false;
+        const seek = Number.isFinite(startTime) ? Math.max(0, startTime) : 0;
+        const audioOnly = audioKey !== undefined;
+        let process: ReturnType<typeof spawn> | undefined;
+        let cancelled = false;
+        const cancel = () => {
+            if (!reply.raw.writableFinished && process?.exitCode === null && process.signalCode === null) {
+                cancelled = true;
+                process.kill('SIGKILL');
+            }
+        };
+        const release = audioOnly
+            ? openRemoteAudio(audioKey, request.url.split('?')[0], startTime, cancel)
+            : null;
+        if (audioOnly && !release) return reply.code(403).send('Controle não conectado');
 
-        const command = ffmpeg(filePath)
-            .seekInput(startTime)
-            .format('mp4')
-            .videoCodec('libx264')
-            .audioCodec('aac')
-            .outputOptions([
-                '-movflags frag_keyframe+empty_moov+default_base_moof',
-                '-preset ultrafast',
-                '-tune zerolatency',
-                '-threads 0',
-                '-crf 23',
-                '-pix_fmt yuv420p' // Compatibility for some players
-            ])
-            .on('error', (err) => {
-                if (err.message.includes('SIGKILL') || err.message.includes('Output stream closed')) {
-                    return; // Ignore expected terminations
-                }
-                console.error('FFmpeg Error:', err.message);
-            })
-            .on('end', () => { finished = true; });
+        const output = audioOnly ? [
+            '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', '-write_xing', '0',
+            '-flush_packets', '1', '-f', 'mp3', 'pipe:1'
+        ] : [
+            '-map', '0:v:0', '-map', '0:a:0?',
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
+            '-threads', '2', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+            '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+            '-frag_duration', '500000', '-flush_packets', '1', '-f', 'mp4', 'pipe:1'
+        ];
+        const child = spawn('ffmpeg', [
+            '-nostdin', '-hide_banner', '-loglevel', 'error',
+            '-ss', String(seek), '-threads', audioOnly ? '1' : '2', '-i', filePath, ...output
+        ], { stdio: ['ignore', 'pipe', 'pipe'] });
+        process = child;
 
-        // CRÍTICO: mata o processo FFmpeg quando o cliente desconecta
-        // (troca de canal, skip, fechar app). Sem isso, cada skip rápido
-        // deixa um processo FFmpeg órfão rodando indefinidamente no servidor,
-        // consumindo CPU/RAM e degradando o stream de todo mundo até travar.
-        request.raw.on('close', () => {
-            if (!finished) {
-                try {
-                    command.kill('SIGKILL');
-                    console.log(`FFmpeg killed (client disconnected): ${path.basename(filePath)}`);
-                } catch {
-                    // processo já pode ter terminado, ignora
-                }
+        reply.raw.once('close', cancel);
+        let stderr = '';
+        child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
+        child.once('close', (code, signal) => {
+            release?.();
+            reply.raw.off('close', cancel);
+            if (!cancelled && (code !== 0 || signal)) {
+                request.log.error({ code, signal, stderr, file: path.basename(filePath) }, 'FFmpeg transcode failed');
             }
         });
 
-        reply.headers({
-            'Content-Type': 'video/mp4',
-            'Cache-Control': 'no-cache',
-            'Connection': 'keep-alive'
-        });
+        try {
+            await once(child, 'spawn');
+        } catch (error) {
+            request.log.error({ err: error }, 'Could not start FFmpeg');
+            return reply.code(503).send('Transcodificação indisponível');
+        }
 
-        return reply.send(command.pipe());
+        return reply.type(audioOnly ? 'audio/mpeg' : 'video/mp4').header('Cache-Control', 'no-store').send(child.stdout);
     }
 }
 
@@ -527,38 +602,40 @@ server.post('/api/sono/iniciar', async (request, reply) => {
 
     // Só uma sessão por vez no modo dormir — limpa a anterior e recria do
     // zero, encadeando os itens em sequência (fim de um = início do próximo).
-    db.prepare("DELETE FROM schedule WHERE canal = 'dormir'").run();
+    const blocoId = randomUUID();
+    db.transaction(() => {
+        db.prepare("DELETE FROM schedule WHERE canal = 'dormir'").run();
+        let cursor = Date.now();
 
-    const now = Date.now();
-    const blocoId = `dormir_${now}`;
-    let cursor = now;
+        for (const [index, r] of resolvidos.entries()) {
+            const { tipo, item } = r!;
+            const inicio = cursor;
+            const fim = cursor + item.duracao_segundos * 1000;
 
-    for (const [index, r] of resolvidos.entries()) {
-        const { tipo, item } = r!;
-        const inicio = cursor;
-        const fim = cursor + item.duracao_segundos * 1000;
+            db.prepare(`
+                INSERT INTO schedule (bloco_id, tipo, media_id, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
+                VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'queued', NULL, ?, 'dormir')
+            `).run(
+                blocoId,
+                tipo === 'filme' ? 'filme' : 'episodio_completo',
+                item.id, item.caminho_arquivo, item.duracao_segundos,
+                inicio, fim, index + 1
+            );
 
-        db.prepare(`
-            INSERT INTO schedule (bloco_id, tipo, media_id, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
-            VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'queued', NULL, ?, 'dormir')
-        `).run(
-            blocoId,
-            tipo === 'filme' ? 'filme' : 'episodio_completo',
-            item.id, item.caminho_arquivo, item.duracao_segundos,
-            inicio, fim, index + 1
-        );
+            cursor = fim;
+        }
 
-        cursor = fim;
-    }
+    })();
 
-    return { success: true };
+    return { success: true, sessao: blocoId };
 });
 
 // Start Server
 const start = async () => {
     try {
+        initDb();
         // Limpa a fila de itens 'queued' ao iniciar. Isso força uma regeneração completa do schedule com base nas faixas horárias e conteúdo mais recentes do config.
-        db.prepare("DELETE FROM schedule WHERE status = 'queued'").run();
+        db.prepare("DELETE FROM schedule WHERE status = 'queued' AND canal != 'dormir'").run();
         console.log('Fila de agendamento (queued) limpa para sincronização com config.');
 
         // Inicia o servidor Fastify.

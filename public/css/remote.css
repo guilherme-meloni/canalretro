@@ -1,0 +1,79 @@
+.watch-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+.watch-guide, #watch-sleep { display: none; }
+.tv-mode #main { max-width: none; }
+.tv-mode .signal-frame { flex: 1; min-height: 0; padding-bottom: 12px; }
+.tv-mode .player { height: 100%; max-height: none; aspect-ratio: auto; }
+.tv-mode .tuner, .tv-mode .hub, .tv-mode .watch-guide, #watch-sleep { display: none; }
+.remote-dialog .sheet__content { display: grid; gap: 12px; }
+.remote-dialog .sheet__content > button { justify-self: start; }
+.remote-dialog fieldset { min-width: 0; border: 0; padding: 12px 0 0; display: grid; gap: 9px; }
+.remote-dialog legend { color: var(--yellow-b); font-size: .82rem; }
+.remote-dialog p { margin: 0; }
+.remote-status, #remote-upcoming { color: var(--fg2); font-size: .86rem; }
+.remote-status:empty, #remote-upcoming:empty { display: none; }
+.remote-code { display: block; color: var(--yellow-b); font-size: clamp(1.8rem, 8vw, 3rem); letter-spacing: .15em; margin: 8px 0; }
+#remote-confirm { display: flex; margin: 12px 0 0; }
+.remote-form { display: grid; gap: 8px; margin-bottom: 14px; }
+.remote-form input, .remote-grid select {
+    background: var(--bg-hard);
+    border: 1px solid var(--ui-line);
+    color: var(--fg);
+    border-radius: 12px;
+    min-height: 44px;
+    padding: 8px;
+    width: 100%;
+    font: inherit;
+}
+.remote-form input { text-transform: uppercase; letter-spacing: .18em; }
+.remote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.remote-grid button { justify-content: center; }
+.remote-grid button[aria-pressed="true"] { border-color: var(--yellow-b); color: var(--yellow-b); }
+.remote-dialog button:disabled { opacity: .48; cursor: default; }
+.remote-slider { display: flex; align-items: center; gap: 10px; font-size: .83rem; }
+.remote-slider input { accent-color: var(--yellow-b); flex: 1; min-width: 0; }
+#remote-audio { display: none; }
+
+@media (max-width: 767px) and (orientation: portrait) {
+    .app-bar .watch-actions { gap: 4px; }
+    .watch-actions button { padding-inline: 8px; font-size: .76rem; }
+    #btn-tv-mode, #btn-pair-tv { display: none; }
+    #main { overflow-y: auto; }
+    .app-bar { flex-shrink: 0; }
+    .watch-guide {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin: 12px 16px 0;
+        padding: 11px 13px;
+        border: 1px solid var(--ui-line);
+        border-radius: 16px;
+        background: var(--ui-glass-light), var(--ui-glass);
+        backdrop-filter: blur(8px);
+        flex: 0 0 auto;
+    }
+    .watch-guide > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
+    .watch-guide:has(#watch-next[hidden]) { grid-template-columns: minmax(0, 1fr); }
+    #watch-next { padding-inline-start: 12px; border-inline-start: 1px solid var(--ui-line); }
+    .watch-guide span { color: var(--yellow-b); font-size: .73rem; }
+    .watch-guide time { color: var(--fg); margin-left: 5px; font-variant-numeric: tabular-nums; }
+    .watch-guide strong { overflow-wrap: anywhere; font-size: .86rem; line-height: 1.26; }
+
+    #tuner { display: none; }
+    #hub-overlay { flex: 0 0 auto; overflow: visible; padding-top: 15px; }
+    #hub-overlay .hub__header { align-items: center; gap: 8px; }
+    #watch-sleep { display: inline-flex; font-size: .77rem; min-height: 40px; white-space: nowrap; }
+    #hub-overlay .hub-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+    .hub-card-image-container { aspect-ratio: 4 / 5; }
+    .hub-card-title { font-size: .79rem; text-align: left; }
+    .sono-hub-card:not(.has-resume) { display: none; }
+}
+@media (max-width: 350px) and (orientation: portrait) {
+    #hub-overlay .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tv-mode #hub-overlay { display: none; }
+html.android-pip #main { overflow: hidden; }
+@media (pointer: coarse) {
+    .remote-dialog { max-height: 94dvh; }
+    .remote-grid button { min-height: 52px; }
+}
+html.android-pip .watch-guide, html.android-pip .remote-dialog { display: none; }

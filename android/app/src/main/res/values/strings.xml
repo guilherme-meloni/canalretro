@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CanalRetro</string>
+    <string name="title_activity_main">CanalRetro</string>
+    <string name="package_name">com.canalretro.mobile</string>
+    <string name="custom_url_scheme">com.canalretro.mobile</string>
+    <string name="connection_error">Servidor indisponível</string>
+    <string name="connection_help">Confira se o Tailscale está conectado e se o CanalRetro está rodando em %1$s.</string>
+    <string name="retry">Tentar novamente</string>
+    <string name="change_server">Alterar servidor</string>
+    <string name="sleep_screen_admin">CanalRetro · apagar tela</string>
+    <string name="sleep_screen_help">Permite bloquear o celular somente quando a fila do Modo Dormir terminar. Você pode desativar a opção no CanalRetro.</string>
+    <string name="audio_notification">Áudio em segundo plano</string>
+    <string name="audio_stop">Parar áudio</string>
+</resources>

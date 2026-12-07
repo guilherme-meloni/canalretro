@@ -44,13 +44,14 @@ export class Scheduler {
 
     private async fillQueue() {
         let lastItem = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' ORDER BY end_time DESC LIMIT 1").get() as any;
-        let startTime = lastItem ? lastItem.end_time : Date.now();
+        let startTime = Math.max(lastItem?.end_time ?? 0, Date.now());
 
         while (true) {
             const count = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'retro'").get() as { count: number };
             if (count.count >= 8) break;
 
             const nextBlock = await this.generateNextBlock(startTime);
+            if (nextBlock.length === 0) break;
             for (const item of nextBlock) {
                 db.prepare(`
                     INSERT INTO schedule (bloco_id, tipo, media_id, slug_serie, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
