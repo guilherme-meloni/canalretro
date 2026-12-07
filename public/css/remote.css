@@ -1,0 +1,64 @@
+.watch-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+.watch-guide { display: none; }
+.tv-mode #main { max-width: none; }
+.tv-mode .signal-frame { flex: 1; min-height: 0; padding-bottom: 12px; }
+.tv-mode .player { height: 100%; max-height: none; aspect-ratio: auto; }
+.tv-mode .tuner, .tv-mode .hub, .tv-mode .watch-guide { display: none; }
+.remote-dialog .sheet__content { display: grid; gap: 12px; }
+.remote-dialog .sheet__content > button { justify-self: start; }
+.remote-dialog fieldset { min-width: 0; border: 0; padding: 12px 0 0; display: grid; gap: 9px; }
+.remote-dialog legend { color: var(--yellow-b); font-size: .82rem; }
+.remote-dialog p { margin: 0; }
+.remote-status, #remote-upcoming { color: var(--fg2); font-size: .86rem; }
+.remote-status:empty, #remote-upcoming:empty { display: none; }
+.remote-code { display: block; color: var(--yellow-b); font-size: clamp(1.8rem, 8vw, 3rem); letter-spacing: .15em; margin: 8px 0; }
+#remote-confirm { display: flex; margin: 12px 0 0; }
+.remote-form { display: grid; gap: 8px; margin-bottom: 14px; }
+.remote-form input, .remote-grid select {
+    background: var(--bg-hard);
+    border: 1px solid var(--ui-line);
+    color: var(--fg);
+    border-radius: 12px;
+    min-height: 44px;
+    padding: 8px;
+    width: 100%;
+    font: inherit;
+}
+.remote-form input { text-transform: uppercase; letter-spacing: .18em; }
+.remote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.remote-grid button { justify-content: center; }
+.remote-grid button[aria-pressed="true"] { border-color: var(--yellow-b); color: var(--yellow-b); }
+.remote-dialog button:disabled { opacity: .48; cursor: default; }
+.remote-slider { display: flex; align-items: center; gap: 10px; font-size: .83rem; }
+.remote-slider input { accent-color: var(--yellow-b); flex: 1; min-width: 0; }
+#remote-audio { display: none; }
+
+@media (max-width: 767px) and (orientation: portrait) {
+    .app-bar .watch-actions { gap: 4px; }
+    .watch-actions button { padding-inline: 8px; font-size: .76rem; }
+    #btn-tv-mode, #btn-pair-tv { display: none; }
+    .watch-guide {
+        display: grid;
+        gap: 10px;
+        margin: 14px 16px 0;
+        padding: 13px 14px;
+        border: 1px solid var(--ui-line);
+        border-radius: 19px;
+        background: var(--ui-glass-light), var(--ui-glass);
+        backdrop-filter: blur(8px);
+        flex: 0 0 auto;
+    }
+    .watch-guide > div:not(.watch-guide__actions) { display: grid; gap: 3px; }
+    .watch-guide span { color: var(--yellow-b); font-size: .75rem; }
+    .watch-guide time { color: var(--fg); margin-left: 5px; }
+    .watch-guide strong { overflow-wrap: anywhere; font-size: .94rem; }
+    .watch-guide__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .watch-guide__actions button { font-size: .79rem; }
+    #tuner, #hub-overlay:not(.is-browsing) { display: none; }
+    #hub-overlay.is-browsing { min-height: 80px; }
+}
+@media (pointer: coarse) {
+    .remote-dialog { max-height: 94dvh; }
+    .remote-grid button { min-height: 52px; }
+}
+html.android-pip .watch-guide, html.android-pip .remote-dialog { display: none; }

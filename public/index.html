@@ -10,17 +10,24 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/remote.css">
 </head>
 <body>
     <main id="main">
         <header class="app-bar">
             <strong class="app-brand">Canal<span>Retro</span></strong>
+            <div class="watch-actions">
+            <button class="app-bar__button" id="btn-pair-tv" type="button">Parear TV</button>
+            <button class="app-bar__button" id="btn-tv-mode" type="button" aria-pressed="false">Modo TV</button>
+            <button class="app-bar__button" id="tv-paired" type="button" hidden>Controle conectado</button>
+            <button class="app-bar__button" id="btn-remote" type="button">Controle</button>
             <button class="app-bar__button" id="btn-channels" type="button" aria-haspopup="dialog">
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
                     <rect x="3" y="4" width="18" height="16" rx="4"/><path d="M3 10h18m-12 0v10"/>
                 </svg>
                 Canais
             </button>
+            </div>
         </header>
 
         <!-- BEZEL: moldura do "aparelho de TV". Sem filter/backdrop-filter aqui —
@@ -89,6 +96,15 @@
                 </div>
             </div>
         </div>
+
+        <section class="watch-guide" aria-label="Programação">
+            <div><span>Agora</span><strong id="watch-now">Carregando…</strong></div>
+            <div id="watch-next" hidden><span>Daqui a pouco <time id="watch-clock"></time></span><strong id="watch-upcoming"></strong></div>
+            <div class="watch-guide__actions">
+                <button id="watch-browse" class="app-bar__button" type="button" aria-expanded="false" aria-controls="hub-overlay">Grade de canais</button>
+                <button id="watch-sleep" class="app-bar__button" type="button">Modo Dormir</button>
+            </div>
+        </section>
 
         <!-- DIAL SINTONIZADOR — elemento-assinatura: carrossel horizontal de canais,
              estilo tuner de TV antiga, com o canal ativo sempre em destaque. -->
@@ -171,6 +187,51 @@
             </div>
             <button id="btn-sono-comecar" class="sono-selection-bar__start" type="button" disabled>Assistir</button>
         </footer>
+    </dialog>
+
+    <dialog id="remote-dialog" class="sheet remote-dialog" aria-labelledby="remote-heading">
+        <header class="sheet__header">
+            <h2 id="remote-heading" class="sheet__title">Controle remoto</h2>
+            <button id="remote-close" class="icon-btn modal-close" type="button" aria-label="Fechar controle" autofocus>×</button>
+        </header>
+        <div class="sheet__content">
+            <p id="remote-status" class="remote-status" role="status"></p>
+            <section id="remote-tv" hidden>
+                <button id="remote-generate" class="app-bar__button" type="button">Gerar código de 6 caracteres</button>
+                <strong id="remote-code" class="remote-code" hidden></strong>
+                <small id="remote-code-expiry" hidden></small>
+                <button id="remote-confirm" class="app-bar__button" type="button" hidden>Confirmar controle</button>
+            </section>
+            <section id="remote-phone" hidden>
+                <form id="remote-form" class="remote-form">
+                    <label for="remote-input">Código da TV</label>
+                    <input id="remote-input" type="text" required minlength="6" maxlength="6" pattern="[A-Za-z0-9]{6}" autocomplete="off" autocapitalize="characters">
+                    <button class="app-bar__button" type="submit">Conectar</button>
+                </form>
+                <fieldset id="remote-controls" disabled>
+                    <legend>Canal na TV</legend>
+                    <strong id="remote-current"></strong>
+                    <p id="remote-title"></p>
+                    <p id="remote-upcoming"></p>
+                    <div class="remote-grid">
+                        <button id="remote-prev" class="app-bar__button" type="button">− Canal</button>
+                        <button id="remote-next" class="app-bar__button" type="button">+ Canal</button>
+                        <select id="remote-channel" aria-label="Escolher canal"></select>
+                        <button id="remote-skip" class="app-bar__button" type="button">Pular item</button>
+                    </div>
+                    <label class="remote-slider">Volume <input id="remote-volume" type="range" min="0" max="100" value="100"></label>
+                    <div class="remote-grid">
+                        <button id="remote-sound-pc" class="app-bar__button" type="button" aria-pressed="true">Som na TV</button>
+                        <button id="remote-sound-phone" class="app-bar__button" type="button" aria-pressed="false">Som no celular</button>
+                    </div>
+                    <div id="remote-audio-options" hidden>
+                        <label class="remote-slider">Ajuste do áudio <input id="remote-offset" type="range" min="-2" max="2" step="0.1" value="0"><output id="remote-offset-value">0.0 s</output></label>
+                    </div>
+                    <audio id="remote-audio" preload="none"></audio>
+                </fieldset>
+            </section>
+            <button id="remote-disconnect" class="app-bar__button" type="button" hidden>Desconectar</button>
+        </div>
     </dialog>
 
     <script type="module" src="js/app.js"></script>

@@ -3,6 +3,7 @@ import fastifyStatic from '@fastify/static';
 import fastifyCookie from '@fastify/cookie';
 import fastifySession from '@fastify/session';
 import fastifyView from '@fastify/view';
+import fastifyWebsocket from '@fastify/websocket';
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
@@ -15,6 +16,7 @@ import { scanMedia } from './services/scanner';
 import { Scheduler } from './services/scheduler';
 import { MovieScheduler } from './services/movie-scheduler';
 import { SeriesScheduler } from './services/series-scheduler';
+import { openRemoteAudio, remoteRoutes } from './services/remote';
 
 const configPath = path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
@@ -27,7 +29,23 @@ const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('busy_timeout = 5000');
 
-const server = fastify({ logger: true });
+const server = fastify({
+    logger: {
+        serializers: {
+            req(request) {
+                return {
+                    method: request.method,
+                    url: request.url?.replace(/([?&]audio=)[^&]*/g, '$1[oculto]'),
+                    host: request.host,
+                    remoteAddress: request.ip,
+                    remotePort: request.socket?.remotePort,
+                };
+            },
+        },
+    },
+});
+server.register(fastifyWebsocket, { options: { maxPayload: 4096, perMessageDeflate: false } });
+server.register(remoteRoutes);
 
 // Schedulers
 const scheduler = new Scheduler(config);
@@ -277,20 +295,20 @@ server.get('/poster/:slug', async (request, reply) => {
 // Streaming: HTTP Range support + On-the-fly Transcoding
 server.get('/stream/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const { t } = request.query as { t?: string };
+    const { t, audio } = request.query as { t?: string; audio?: string };
     const item = db.prepare("SELECT * FROM schedule WHERE id = ?").get(id) as any;
 
     if (!item) return reply.status(404).send('Not found');
-    return streamFile(item.caminho_arquivo, parseFloat(t || '0'), request, reply);
+    return streamFile(item.caminho_arquivo, parseFloat(t || '0'), request, reply, audio);
 });
 
 server.get('/stream/canal/:slug/:media_id', async (request, reply) => {
     const { media_id } = request.params as { media_id: string };
-    const { t } = request.query as { t?: string };
+    const { t, audio } = request.query as { t?: string; audio?: string };
     const media = db.prepare("SELECT * FROM media WHERE id = ?").get(media_id) as any;
 
     if (!media) return reply.status(404).send('Not found');
-    return streamFile(media.caminho_arquivo, parseFloat(t || '0'), request, reply);
+    return streamFile(media.caminho_arquivo, parseFloat(t || '0'), request, reply, audio);
 });
 
 // Disk Warm-up: pre-open next file when current is near end
@@ -310,13 +328,13 @@ setInterval(() => {
     }
 }, 10000);
 
-async function streamFile(filePath: string, startTime: number, request: any, reply: any) {
+async function streamFile(filePath: string, startTime: number, request: any, reply: any, audioKey?: string) {
     if (!fs.existsSync(filePath)) return reply.status(404).send('File not found');
 
     const ext = path.extname(filePath).toLowerCase();
     const isNative = ['.mp4', '.m4v', '.webm'].includes(ext);
 
-    if (isNative) {
+    if (isNative && audioKey === undefined) {
         const stat = fs.statSync(filePath);
         const fileSize = stat.size;
         const range = request.headers.range;
@@ -356,30 +374,44 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
         }
     } else {
         // Non-native format (AVI, MKV, etc) -> Transcode on the fly
-        console.log(`Transcoding on-the-fly: ${path.basename(filePath)} from ${startTime}s`);
+        request.log.debug({ file: path.basename(filePath), startTime, audioOnly: audioKey !== undefined }, 'Starting FFmpeg');
 
         const seek = Number.isFinite(startTime) ? Math.max(0, startTime) : 0;
-        const process = spawn('ffmpeg', [
-            '-nostdin', '-hide_banner', '-loglevel', 'error',
-            '-ss', String(seek), '-threads', '2', '-i', filePath,
+        const audioOnly = audioKey !== undefined;
+        let process: ReturnType<typeof spawn> | undefined;
+        let cancelled = false;
+        const cancel = () => {
+            if (!reply.raw.writableFinished && process?.exitCode === null && process.signalCode === null) {
+                cancelled = true;
+                process.kill('SIGKILL');
+            }
+        };
+        const release = audioOnly
+            ? openRemoteAudio(audioKey, request.url.split('?')[0], startTime, cancel)
+            : null;
+        if (audioOnly && !release) return reply.code(403).send('Controle não conectado');
+
+        const output = audioOnly ? [
+            '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', '-write_xing', '0',
+            '-flush_packets', '1', '-f', 'mp3', 'pipe:1'
+        ] : [
             '-map', '0:v:0', '-map', '0:a:0?',
             '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
             '-threads', '2', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
             '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
             '-frag_duration', '500000', '-flush_packets', '1', '-f', 'mp4', 'pipe:1'
+        ];
+        const child = spawn('ffmpeg', [
+            '-nostdin', '-hide_banner', '-loglevel', 'error',
+            '-ss', String(seek), '-threads', audioOnly ? '1' : '2', '-i', filePath, ...output
         ], { stdio: ['ignore', 'pipe', 'pipe'] });
+        process = child;
 
-        let cancelled = false;
-        const cancel = () => {
-            if (!reply.raw.writableFinished && process.exitCode === null && process.signalCode === null) {
-                cancelled = true;
-                process.kill('SIGKILL');
-            }
-        };
         reply.raw.once('close', cancel);
         let stderr = '';
-        process.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
-        process.once('close', (code, signal) => {
+        child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
+        child.once('close', (code, signal) => {
+            release?.();
             reply.raw.off('close', cancel);
             if (!cancelled && (code !== 0 || signal)) {
                 request.log.error({ code, signal, stderr, file: path.basename(filePath) }, 'FFmpeg transcode failed');
@@ -387,13 +419,13 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
         });
 
         try {
-            await once(process, 'spawn');
+            await once(child, 'spawn');
         } catch (error) {
             request.log.error({ err: error }, 'Could not start FFmpeg');
             return reply.code(503).send('Transcodificação indisponível');
         }
 
-        return reply.type('video/mp4').header('Cache-Control', 'no-store').send(process.stdout);
+        return reply.type(audioOnly ? 'audio/mpeg' : 'video/mp4').header('Cache-Control', 'no-store').send(child.stdout);
     }
 }
 

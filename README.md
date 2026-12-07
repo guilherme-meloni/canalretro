@@ -300,3 +300,16 @@ notificação para encerrar a reprodução em segundo plano.
 No PC, use as setas laterais para trocar de canal e as verticais para ajustar
 o volume. `Shift+N` pula o item atual, `M` silencia, `F` alterna tela cheia,
 `P` abre o vídeo em janela quando disponível e `C` abre o seletor de canais.
+
+
+## Controle remoto e escuta privada
+
+Abra o CanalRetro no PC e no celular pelo mesmo servidor, inclusive via
+Tailscale. No PC, escolha **Parear TV** e gere um código. No celular, abra
+**Controle** e informe o código. Confirme o pedido na TV para liberar os
+comandos. O código expira em três minutos.
+
+Use **Modo TV** para ampliar o vídeo no PC. O controle permite trocar de
+canal, pular o item atual e ajustar o volume. Em **Som no celular**, o áudio
+é sincronizado à posição informada pela TV. Use **Ajuste do áudio** para
+compensar diferenças de atraso. Ao desconectar, o som volta para a TV.

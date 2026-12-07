@@ -1,3 +1,5 @@
+import { installRemote } from './remote.js';
+
 /**
  * CanalRetro - Frontend Engine
  * Refatoração Visual — Retro-Tech / 90s Cyberpunk
@@ -75,6 +77,8 @@ function updateNextProgramme(upcoming) {
         : Number.isFinite(upcoming?.em_segundos) ? Date.now() + upcoming.em_segundos * 1000 : null;
 
     nodes.nextGuide.hidden = scheduledTime === null || !upcoming?.titulo;
+    document.getElementById('watch-next').hidden = nodes.nextGuide.hidden;
+    document.getElementById('watch-upcoming').textContent = upcoming?.titulo || '';
     nodes.next.textContent = upcoming?.titulo || '';
     if (scheduledTime === null) {
         nodes.startTime.removeAttribute('datetime');
@@ -83,6 +87,7 @@ function updateNextProgramme(upcoming) {
         const start = new Date(scheduledTime);
         nodes.startTime.dateTime = start.toISOString();
         nodes.startTime.textContent = programmeClock.format(start);
+        document.getElementById('watch-clock').textContent = nodes.startTime.textContent;
     }
 }
 
@@ -727,6 +732,7 @@ async function loadChannels() {
         const channels = await res.json();
 
         renderChannels(channels);
+        remote.refreshChannels(channels);
         const visible = podeRetomarSono;
         await atualizarRetomadaSono();
         if (visible !== podeRetomarSono) {
@@ -820,13 +826,14 @@ function renderChannels(channels) {
 let syncErrorStreak = 0;
 
 async function sync() {
+    if (remoteControllerActive) return;
     const channel = state.currentChannel;
     const url = channel === 'retro' ? '/api/now' : `/api/canal/${encodeURIComponent(channel)}/now`;
     try {
         const res = await fetch(url);
         const data = await res.json();
 
-        if (channel !== state.currentChannel) return;
+        if (remoteControllerActive || channel !== state.currentChannel) return;
         if (data.error) {
             updateNextProgramme(null);
             // Modo dormir terminando é sempre um erro "de verdade" (sem
@@ -907,6 +914,7 @@ async function sync() {
 }
 
 function setOffairMessage(titulo, subtitulo, mostrarEscolherOutro) {
+    document.getElementById('watch-now').textContent = subtitulo;
     nodes.playerOffairTitle.innerHTML = `${titulo}<span class="cursor-blink" aria-hidden="true">_</span>`;
     nodes.playerOffairSubtitle.innerText = subtitulo;
     nodes.btnOffairEscolher.style.display = mostrarEscolherOutro ? '' : 'none';
@@ -963,6 +971,9 @@ function updateUI(data) {
         nodes.subtitle.innerText = `T${data.episodio.temporada} E${data.episodio.numero} - ${data.episodio.titulo}`;
     }
 
+    document.getElementById('watch-now').textContent = nodes.subtitle.textContent
+        ? `${nodes.title.textContent} · ${nodes.subtitle.textContent}`
+        : nodes.title.textContent;
     if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata = new MediaMetadata({
             title: nodes.title.innerText || 'CanalRetro',
@@ -1005,6 +1016,69 @@ async function switchChannel(slug) {
 }
 
 window.switchChannel = switchChannel;
+
+/* --- CONTROLE REMOTO --- */
+let remoteControllerActive = false;
+let remoteMuted = null;
+let remoteMediaVersion = 0;
+let videoWaiting = true;
+nodes.player.addEventListener('loadstart', () => { remoteMediaVersion++; videoWaiting = true; });
+nodes.player.addEventListener('waiting', () => { videoWaiting = true; });
+nodes.player.addEventListener('playing', () => { videoWaiting = false; });
+nodes.player.addEventListener('volumechange', () => {
+    if (remoteMuted !== null && !nodes.player.muted) nodes.player.muted = true;
+});
+
+const remote = installRemote({
+    player: nodes.player,
+    snapshot() {
+        const player = nodes.player;
+        const source = player.currentSrc ? new URL(player.currentSrc) : null;
+        return {
+            source: source?.origin === location.origin ? source.pathname : '',
+            channel: nodes.tunerTrack.querySelector('.is-active .tuner__name')?.textContent?.slice(0, 100) || '',
+            title: document.getElementById('watch-now').textContent.slice(0, 180),
+            next: nodes.next.textContent.slice(0, 180),
+            clock: nodes.startTime.textContent,
+            position: Math.max(0, Number(source?.searchParams.get('t') || 0) + player.currentTime),
+            volume: player.volume,
+            playing: !videoWaiting && !player.paused && !player.ended && player.readyState >= 2,
+            version: remoteMediaVersion,
+        };
+    },
+    step: stepChannel,
+    select(slug) {
+        if ([...nodes.tunerTrack.querySelectorAll('[data-slug]')].some(channel => channel.dataset.slug === slug)) {
+            void switchChannel(slug);
+        }
+    },
+    skip: skipCurrentItem,
+    onController(active) {
+        remoteControllerActive = active;
+        state.currentItemId = null;
+        if (active) {
+            nodes.player.pause();
+            nodes.player.removeAttribute('src');
+            nodes.player.load();
+        } else void sync();
+    },
+    onPrivateAudio(active) {
+        if (active && remoteMuted === null) {
+            remoteMuted = nodes.player.muted;
+            nodes.player.muted = true;
+        } else if (!active && remoteMuted !== null) {
+            const wasMuted = remoteMuted;
+            remoteMuted = null;
+            nodes.player.muted = wasMuted;
+        }
+    }
+});
+
+document.getElementById('watch-browse').onclick = event => {
+    const open = nodes.hubGrid.parentElement.classList.toggle('is-browsing');
+    event.currentTarget.setAttribute('aria-expanded', String(open));
+};
+document.getElementById('watch-sleep').onclick = () => window.toggleSonoPicker(true);
 
 /* --- INIT --- */
 
