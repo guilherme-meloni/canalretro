@@ -974,8 +974,8 @@ body { background: var(--bg-void); }
     background: var(--ui-glass-light), var(--ui-glass);
     border: 1px solid var(--ui-line);
     box-shadow: var(--ui-inset);
-    -webkit-backdrop-filter: blur(16px) saturate(125%);
-    backdrop-filter: blur(16px) saturate(125%);
+    -webkit-backdrop-filter: blur(8px) saturate(110%);
+    backdrop-filter: blur(8px) saturate(110%);
 }
 
 .app-bar {
@@ -1267,3 +1267,81 @@ html.android-pip .app-bar { display: none; }
     .app-bar { display: none; }
     .sheet { max-height: 96dvh; }
 }
+
+/* Evita desfoque em duas camadas na mesma barra. */
+.app-bar .app-bar__button, .tuner .tuner__ch {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.fullscreen-channels { display: none; }
+.player:fullscreen .fullscreen-channels { display: inline-flex; }
+.player:fullscreen .player__media { object-fit: cover; }
+.player__topbar { pointer-events: none; }
+.player__topbar-actions #btn-pip { color: var(--blue-b); border-color: rgba(131, 165, 152, .5); }
+
+html.android-app .player__topbar {
+    top: max(10px, calc(var(--camera-top, 0px) + 6px));
+    left: max(10px, calc(var(--camera-left, 0px) + 6px));
+    right: max(10px, calc(var(--camera-right, 0px) + 6px));
+}
+html.android-app .player__overlay {
+    padding-left: max(12px, calc(var(--camera-left, 0px) + 12px));
+    padding-right: max(12px, calc(var(--camera-right, 0px) + 12px));
+}
+html.android-app .sheet {
+    max-width: calc(100% - var(--camera-left, 0px) - var(--camera-right, 0px));
+}
+@media (max-width: 767px) and (orientation: portrait) {
+    html.android-app #main { padding-top: 0; }
+    html.android-app .signal-frame { order: -1; padding: 0; }
+    html.android-app .player { border: 0; border-radius: 0 0 22px 22px; }
+    html.android-app .player:fullscreen { border-radius: 0; }
+    html.android-app .app-bar { margin-top: 12px; margin-bottom: 0; }
+}
+
+.sono-playlist-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.sono-playlist-slots button, .sono-screen button {
+    background: var(--ui-glass-light), var(--ui-glass);
+    border: 1px solid var(--ui-line);
+    border-radius: 14px;
+    color: var(--fg);
+    min-height: 42px;
+    font: inherit;
+    box-shadow: var(--ui-inset);
+    cursor: pointer;
+}
+.sono-playlist-slots button {
+    display: grid;
+    align-content: center;
+    gap: 4px;
+    padding: 8px;
+    min-height: 62px;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.sono-playlist-slots button[aria-pressed="true"], .sono-screen button[aria-pressed="true"] {
+    border-color: rgba(250, 189, 47, .52);
+    color: var(--yellow-b);
+}
+.sono-playlist-slots button span { font-size: .75rem; color: var(--fg2); }
+.sono-playlist-editor {
+    display: grid;
+    gap: 8px;
+    background: #2e2a22;
+    border: 1px solid var(--ui-line);
+    border-radius: 19px;
+    padding: 14px;
+}
+.sono-playlist-editor input {
+    border: 1px solid var(--ui-line);
+    border-radius: 12px;
+    background: #1f1e19;
+    color: var(--fg);
+    min-height: 43px;
+    padding: 0 12px;
+    font: inherit;
+    width: 100%;
+}
+.sono-screen { padding: 2px var(--space-4) 8px; }
+.sono-screen button { min-height: 40px; padding: 0 12px; font-size: .81rem; }

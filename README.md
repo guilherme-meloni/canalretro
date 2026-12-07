@@ -287,3 +287,8 @@ Picture-in-Picture em dispositivos compatíveis.
 O Modo Dormir permite salvar até três listas no navegador ou app, cada uma com
 até cinco itens. O card do Modo Dormir permite voltar à sessão ativa no
 mesmo aparelho. A fila segue o horário do servidor enquanto você estiver fora.
+
+No Android, ative **Apagar tela ao terminar** no Modo Dormir e confirme
+a permissão do sistema para bloquear o aparelho. Com uma sessão do Modo
+Dormir ativa no player, o app bloqueia a tela quando a fila acaba. Toque
+na opção de novo para desativar a permissão.

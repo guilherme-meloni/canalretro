@@ -99,8 +99,24 @@ async function toggleFullscreen() {
 }
 
 const nativePip = window.CanalRetroAndroid;
+const sleepScreen = document.getElementById('sono-screen');
+const sleepScreenToggle = document.getElementById('sono-screen-toggle');
+let completedSleep = null;
+if (nativePip) {
+    nativePip.onmessage = event => {
+        if (event.data === 'pip:unavailable') pipButton.hidden = true;
+        if (event.data === 'sleep:on' || event.data === 'sleep:off') {
+            const enabled = event.data === 'sleep:on';
+            sleepScreen.hidden = false;
+            sleepScreenToggle.setAttribute('aria-pressed', String(enabled));
+            sleepScreenToggle.textContent = enabled ? 'Apagar tela ao terminar · ativado' : 'Apagar tela ao terminar';
+        }
+    };
+    sleepScreenToggle.onclick = () => nativePip.postMessage('sleep:toggle');
+}
 const pipButton = document.getElementById('btn-pip');
 pipButton.hidden = !nativePip && !document.pictureInPictureEnabled;
+nativePip?.postMessage('status');
 
 function updatePipAvailability() {
     const playing = !nodes.player.paused && !nodes.player.ended && nodes.player.readyState >= 2;
@@ -171,7 +187,11 @@ const SONO_MAX_ITENS = 5;
 
 const SONO_LISTAS_KEY = 'canalretro_sono_listas';
 const SONO_SESSAO_KEY = 'canalretro_sono_sessao';
-const sonoSlot = document.getElementById('sono-playlist-slot');
+const sonoSlots = document.getElementById('sono-playlist-slots');
+const sonoEditor = document.getElementById('sono-playlist-editor');
+const sonoName = document.getElementById('sono-playlist-name');
+const sonoRename = document.getElementById('sono-playlist-rename');
+let sonoSlot = 0;
 const sonoCarregar = document.getElementById('sono-playlist-load');
 const sonoSalvar = document.getElementById('sono-playlist-save');
 const sonoStatus = document.getElementById('sono-status');
@@ -192,36 +212,62 @@ function lerSonoLocal(key) {
 
 function listasSono() {
     const saved = lerSonoLocal(SONO_LISTAS_KEY);
-    return Array.from({ length: 3 }, (_, i) => Array.isArray(saved?.[i]) ? saved[i] : []);
+    return Array.from({ length: 3 }, (_, i) => {
+        const slot = saved?.[i];
+        return {
+            nome: typeof slot?.nome === 'string' ? slot.nome : `Lista ${i + 1}`,
+            itens: Array.isArray(slot) ? slot : Array.isArray(slot?.itens) ? slot.itens : []
+        };
+    });
 }
 
-function atualizarListasSono() {
-    const index = Number(sonoSlot.value);
+function atualizarListasSono(resetName = false) {
     const listas = listasSono();
-    sonoSlot.replaceChildren(...listas.map((itens, i) =>
-        new Option(`Lista ${i + 1} · ${itens.length ? `${itens.length} itens` : 'vazia'}`, i)
-    ));
-    sonoSlot.value = String(index);
-    sonoCarregar.disabled = listas[index].length === 0;
+    const current = listas[sonoSlot];
+    if (resetName) sonoName.value = current.nome;
+    sonoSlots.replaceChildren(...listas.map((slot, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(i === sonoSlot));
+        const title = document.createElement('strong');
+        title.textContent = slot.nome;
+        const detail = document.createElement('span');
+        detail.textContent = slot.itens.length ? `${slot.itens.length}/${SONO_MAX_ITENS} títulos` : 'Vazia';
+        button.append(title, detail);
+        button.onclick = () => {
+            sonoSlot = i;
+            atualizarListasSono(true);
+            sonoSlots.children[i].focus();
+        };
+        return button;
+    }));
+    sonoCarregar.disabled = current.itens.length === 0;
     sonoSalvar.disabled = sonoSelecionados.length === 0;
+    sonoRename.hidden = current.itens.length === 0;
 }
 
-sonoSlot.onchange = atualizarListasSono;
-sonoSalvar.onclick = () => {
+function salvarListaSono(substituirFila) {
     const listas = listasSono();
-    const index = Number(sonoSlot.value);
-    listas[index] = sonoSelecionados;
+    const slot = listas[sonoSlot];
+    slot.nome = sonoName.value.trim() || `Lista ${sonoSlot + 1}`;
+    if (substituirFila) slot.itens = sonoSelecionados;
     try {
         localStorage.setItem(SONO_LISTAS_KEY, JSON.stringify(listas));
-        sonoStatus.textContent = `Lista ${index + 1} salva neste aparelho.`;
-        atualizarListasSono();
+        sonoStatus.textContent = `“${slot.nome}” salva neste aparelho.`;
+        atualizarListasSono(true);
     } catch {
         sonoStatus.textContent = 'O navegador não conseguiu salvar a lista.';
     }
-};
+}
 
+sonoSalvar.onclick = () => salvarListaSono(true);
+sonoEditor.onsubmit = event => {
+    event.preventDefault();
+    if (!sonoRename.hidden) salvarListaSono(false);
+    else if (!sonoSalvar.disabled) salvarListaSono(true);
+};
 sonoCarregar.onclick = () => {
-    sonoSelecionados = listasSono()[Number(sonoSlot.value)].slice(0, SONO_MAX_ITENS);
+    sonoSelecionados = listasSono()[sonoSlot].itens.slice(0, SONO_MAX_ITENS);
     reaplicarSelecaoVisual();
     atualizarBarraSelecao();
     sonoStatus.textContent = 'Lista carregada.';
@@ -270,7 +316,8 @@ function setSonoView(view) {
     sonoTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.sonoView === view)));
     sonoSaved.hidden = view !== 'listas';
     nodes.sonoGrid.hidden = view === 'listas';
-    if (view !== 'listas') void loadSonoCatalogo();
+    if (view === 'listas') atualizarListasSono(true);
+    else void loadSonoCatalogo();
 }
 
 sonoTabs.forEach(tab => {
@@ -543,6 +590,8 @@ async function iniciarSonoMultiplo() {
         if (!response.ok || !data.sessao) throw new Error(data.error || 'Não foi possível iniciar a sessão.');
         sonoSessao = data.sessao;
         podeRetomarSono = true;
+        nodes.hubGrid.querySelector('.sono-hub-card')?.remove();
+        renderSonoCard();
         try {
             localStorage.setItem(SONO_SESSAO_KEY, JSON.stringify(sonoSessao));
         } catch {
@@ -569,6 +618,18 @@ for (const dialog of [nodes.sheet, nodes.sonoPicker]) {
     });
 }
 document.getElementById('btn-channels').addEventListener('click', () => window.toggleChannels());
+document.getElementById('btn-fullscreen-channels').addEventListener('click', () => window.toggleChannels());
+
+// Mantém os modais no contexto visível do player quando ele ocupa a tela.
+document.addEventListener('fullscreenchange', () => {
+    const host = document.fullscreenElement || document.body;
+    for (const dialog of [nodes.sheet, nodes.sonoPicker]) {
+        if (dialog.parentElement !== host) {
+            dialog.close();
+            host.append(dialog);
+        }
+    }
+});
 nodes.btnOffairEscolher.addEventListener('click', () => { tap(); window.toggleSonoPicker(true); });
 nodes.btnOffairRetro.addEventListener('click', () => { tap(); switchChannel('retro'); });
 
@@ -637,6 +698,7 @@ function renderChannels(channels) {
 
         // --- Item na Bottom Sheet (com barras de sinal decorativas) ---
         const li = document.createElement('li');
+        li.dataset.channel = c.slug;
         li.className = `channel-item ${isActive ? 'is-active' : ''}`;
         li.onclick = () => { tap(); switchChannel(c.slug); };
         li.innerHTML = `
@@ -735,6 +797,10 @@ async function sync() {
             state.currentItemId = null;
 
             if (state.currentChannel === 'dormir') {
+                if (sonoSessao && data.sessaoEncerrada === sonoSessao && completedSleep !== sonoSessao) {
+                    completedSleep = sonoSessao;
+                    nativePip?.postMessage('sleep:finished');
+                }
                 if (podeRetomarSono) {
                     podeRetomarSono = false;
                     void loadChannels();
@@ -857,6 +923,7 @@ function updateUI(data) {
 }
 
 async function switchChannel(slug) {
+    nodes.sheet.close();
     if (state.currentChannel === slug && state.currentItemId) return;
 
     // Esconde na hora, não espera o próximo sync() bem-sucedido — sem isso,
@@ -865,24 +932,12 @@ async function switchChannel(slug) {
     nodes.playerOffair.classList.remove('is-visible');
     syncErrorStreak = 0;
 
-    const container = document.getElementById('player-container');
-
-    // Inicia animação CRT Power Off
-    container.classList.remove('is-switching-in');
-    container.classList.add('is-switching-out');
-
-    // Aguarda o fim da animação de saída (ou fallback de timeout)
-    await new Promise(resolve => {
-        container.addEventListener('animationend', resolve, { once: true });
-        setTimeout(resolve, 300); // Fallback caso animationend falhe
-    });
-
     state.currentChannel = slug;
-    nodes.hubGrid.querySelectorAll('[data-channel]').forEach(card => {
-        const active = card.dataset.channel === slug;
-        card.classList.toggle('is-active', active);
-        card.setAttribute('aria-pressed', String(active));
-    });
+    for (const control of document.querySelectorAll('[data-channel], .tuner__ch[data-slug]')) {
+        const active = (control.dataset.channel || control.dataset.slug) === slug;
+        control.classList.toggle('is-active', active);
+        if (control.matches('button')) control.setAttribute('aria-pressed', String(active));
+    }
     state.currentItemId = null;
 
     if (slug !== 'dormir') {
@@ -894,19 +949,7 @@ async function switchChannel(slug) {
         }
     }
 
-    nodes.sheet.close();
     await sync();
-
-    // Inicia animação CRT Power On
-    container.classList.remove('is-switching-out');
-    container.classList.add('is-switching-in');
-
-    container.addEventListener('animationend', () => {
-        container.classList.remove('is-switching-in');
-    }, { once: true });
-
-    // Recarrega canais para atualizar o estado ativo na lista, hub e dial
-    loadChannels();
 }
 
 window.switchChannel = switchChannel;
@@ -939,7 +982,9 @@ if ('mediaSession' in navigator) {
 document.body.addEventListener('click', () => {
     if (nodes.player.muted) {
         nodes.player.muted = false;
-        nodes.player.play();
+        nodes.player.play().catch(error => {
+            if (error.name !== 'AbortError') console.error('Falha ao iniciar o vídeo', error);
+        });
     }
 }, { once: true });
 

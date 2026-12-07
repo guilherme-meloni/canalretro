@@ -1,6 +1,10 @@
 package com.canalretro.mobile;
 
 import android.app.PictureInPictureParams;
+import android.app.admin.DevicePolicyManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -10,6 +14,7 @@ import android.util.Rational;
 import java.util.Collections;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.ViewGroup.LayoutParams;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -21,6 +26,7 @@ import android.widget.FrameLayout;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -40,6 +46,7 @@ public class PlayerActivity extends AppCompatActivity {
     private AlertDialog connectionError;
     private boolean pictureInPictureAvailable;
     private boolean videoPlaying;
+    private Insets cameraInsets = Insets.NONE;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -50,6 +57,14 @@ public class PlayerActivity extends AppCompatActivity {
             return;
         }
         server = Uri.parse(url);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams attributes = getWindow().getAttributes();
+            attributes.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attributes);
+        }
         content = new FrameLayout(this);
         content.setBackgroundColor(0xff1d2021);
         player = new WebView(this);
@@ -59,11 +74,16 @@ public class PlayerActivity extends AppCompatActivity {
         player.getSettings().setAllowFileAccess(false);
         player.getSettings().setAllowContentAccess(false);
         player.setBackgroundColor(0xff1d2021);
-        configurePictureInPicture();
+        configureWebControls();
         player.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return request.isForMainFrame() && !sameOrigin(request.getUrl());
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (sameOrigin(Uri.parse(url))) applyCameraInsets();
             }
 
             @Override
@@ -99,11 +119,10 @@ public class PlayerActivity extends AppCompatActivity {
         });
         content.addView(player, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
-            var safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
-            if (fullscreenView == null && !inPictureInPicture()) {
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-            } else {
-                view.setPadding(0, 0, 0, 0);
+            Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+            if (!cameraInsets.equals(cutout)) {
+                cameraInsets = cutout;
+                applyCameraInsets();
             }
             return insets;
         });
@@ -121,28 +140,88 @@ public class PlayerActivity extends AppCompatActivity {
         player.loadUrl(url);
     }
 
-    private void configurePictureInPicture() {
+    private void applyCameraInsets() {
+        if (player == null) return;
+        Insets safe = inPictureInPicture() ? Insets.NONE : cameraInsets;
+        float density = getResources().getDisplayMetrics().density;
+        player.evaluateJavascript(
+            "document.documentElement.classList.add('android-app');" +
+            "document.documentElement.style.setProperty('--camera-top','" + (safe.top / density) + "px');" +
+            "document.documentElement.style.setProperty('--camera-left','" + (safe.left / density) + "px');" +
+            "document.documentElement.style.setProperty('--camera-right','" + (safe.right / density) + "px');", null);
+    }
+
+    private void configureWebControls() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         pictureInPictureAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
-        if (!pictureInPictureAvailable) return;
+            getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
 
         String origin = server.getScheme() + "://" + server.getEncodedAuthority();
         WebViewCompat.addWebMessageListener(player, "CanalRetroAndroid", Collections.singleton(origin),
             (view, message, sourceOrigin, isMainFrame, reply) -> {
                 if (!isMainFrame || !sameOrigin(sourceOrigin)) return;
                 String action = message.getData();
-                if ("enter".equals(action)) {
+                if ("status".equals(action)) {
+                    if (!pictureInPictureAvailable) reply.postMessage("pip:unavailable");
+                    if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_DEVICE_ADMIN)) {
+                        reply.postMessage(sleepLockEnabled() ? "sleep:on" : "sleep:off");
+                    }
+                } else if ("sleep:toggle".equals(action) && hasWindowFocus()) {
+                    toggleSleepLock();
+                    reply.postMessage(sleepLockEnabled() ? "sleep:on" : "sleep:off");
+                } else if ("sleep:finished".equals(action) && sleepLockEnabled()) {
+                    try {
+                        getSystemService(DevicePolicyManager.class).lockNow();
+                    } catch (SecurityException ignored) {
+                        // A permissão pode ter sido desativada enquanto o vídeo tocava.
+                    }
+                } else if ("enter".equals(action)) {
                     enterVideoWindow();
                 } else if ("ready".equals(action) || "idle".equals(action)) {
                     boolean playing = "ready".equals(action);
                     if (videoPlaying == playing) return;
                     videoPlaying = playing;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (pictureInPictureAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         setPictureInPictureParams(pictureInPictureParams());
                     }
                 }
             });
+    }
+
+    private ComponentName sleepAdmin() {
+        return new ComponentName(this, SleepScreenAdmin.class);
+    }
+
+    private boolean sleepLockEnabled() {
+        DevicePolicyManager policy = getSystemService(DevicePolicyManager.class);
+        return policy != null && policy.isAdminActive(sleepAdmin());
+    }
+
+    private void toggleSleepLock() {
+        DevicePolicyManager policy = getSystemService(DevicePolicyManager.class);
+        if (policy == null) return;
+        if (sleepLockEnabled()) {
+            policy.removeActiveAdmin(sleepAdmin());
+            return;
+        }
+
+        Intent intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, sleepAdmin())
+            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.sleep_screen_help))
+            .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException ignored) {
+            // Este aparelho não oferece a tela de permissão.
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (player != null) {
+            player.evaluateJavascript("window.CanalRetroAndroid?.postMessage('status')", null);
+        }
     }
 
     private PictureInPictureParams pictureInPictureParams() {
@@ -180,6 +259,7 @@ public class PlayerActivity extends AppCompatActivity {
             hideSystemBars();
             if (fullscreenView != null) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         }
+        applyCameraInsets();
         ViewCompat.requestApplyInsets(content);
     }
 

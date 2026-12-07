@@ -40,11 +40,16 @@
                         <span class="rec-dot"></span>Ao vivo
                     </span>
                     <div class="player__topbar-actions">
+                        <button id="btn-fullscreen-channels" class="icon-btn fullscreen-channels" type="button" aria-label="Trocar canal" aria-haspopup="dialog">
+                            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+                                <rect x="3" y="4" width="18" height="16" rx="4"/><path d="M3 10h18m-12 0v10"/>
+                            </svg>
+                        </button>
                         <button id="btn-sono" class="icon-btn" aria-label="Modo Dormir">
                             <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9.37 5.51A7.35 7.35 0 0 0 9.1 7.5c0 4.08 3.32 7.4 7.4 7.4.68 0 1.35-.09 1.99-.27A7.5 7.5 0 1 1 9.37 5.51z"/></svg>
                         </button>
                         <button id="btn-pip" class="icon-btn" aria-label="Abrir vídeo em janela" title="Vídeo em janela" hidden>
-                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h18v14H3zm2 2v10h14V7zm7 4h5v4h-5z"/></svg>
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="11" y="11" width="8" height="6" rx="1.5" fill="currentColor"/></svg>
                         </button>
                         <button id="btn-fullscreen" class="icon-btn" aria-label="Tela Cheia">
                             <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
@@ -121,14 +126,21 @@
         </nav>
         <div class="sheet__content">
             <div class="sono-saved" id="sono-saved" hidden>
-                <label for="sono-playlist-slot">Suas listas</label>
-                <select id="sono-playlist-slot"></select>
-                <div class="sono-saved__actions">
-                    <button id="sono-playlist-load" type="button">Carregar lista</button>
-                    <button id="sono-playlist-save" type="button">Salvar fila</button>
-                </div>
+                <div id="sono-playlist-slots" class="sono-playlist-slots" role="group" aria-label="Listas salvas"></div>
+                <form class="sono-playlist-editor" id="sono-playlist-editor">
+                    <label for="sono-playlist-name">Nome da lista</label>
+                    <input id="sono-playlist-name" type="text" maxlength="40" autocomplete="off">
+                    <div class="sono-saved__actions">
+                        <button id="sono-playlist-load" type="button">Carregar</button>
+                        <button id="sono-playlist-save" type="button">Salvar fila</button>
+                        <button id="sono-playlist-rename" type="submit" hidden>Renomear</button>
+                    </div>
+                </form>
             </div>
             <div id="sono-grid" class="sono-grid"></div>
+        </div>
+        <div class="sono-screen" id="sono-screen" hidden>
+            <button type="button" id="sono-screen-toggle" aria-pressed="false">Apagar tela ao terminar</button>
         </div>
         <footer id="sono-selection-bar" class="sono-selection-bar">
             <div class="sono-queue">

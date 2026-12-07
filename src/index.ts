@@ -160,7 +160,13 @@ async function getLinearNow(canal: string) {
     const current = db.prepare("SELECT * FROM schedule WHERE canal = ? AND start_time <= ? AND end_time > ?").get(canal, now, now) as any;
 
     if (!current) {
-        return { error: 'Nothing playing' };
+        const ended = canal === 'dormir' ? db.prepare(
+            "SELECT bloco_id, end_time FROM schedule WHERE canal = 'dormir' ORDER BY end_time DESC LIMIT 1"
+        ).get() as { bloco_id: string; end_time: number } | undefined : undefined;
+        return {
+            error: 'Nothing playing',
+            ...(ended && ended.end_time <= now ? { sessaoEncerrada: ended.bloco_id } : {})
+        };
     }
 
     let info: any = null;

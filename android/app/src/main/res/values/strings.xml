@@ -8,4 +8,6 @@
     <string name="connection_help">Confira se o Tailscale está conectado e se o CanalRetro está rodando em %1$s.</string>
     <string name="retry">Tentar novamente</string>
     <string name="change_server">Alterar servidor</string>
+    <string name="sleep_screen_admin">CanalRetro · apagar tela</string>
+    <string name="sleep_screen_help">Permite bloquear o celular somente quando a fila do Modo Dormir terminar. Você pode desativar a opção no CanalRetro.</string>
 </resources>
