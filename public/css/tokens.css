@@ -1,6 +1,6 @@
 :root {
   /* ============ PALETA GRUVBOX DARK (base) ============ */
-  --bg-void:   #121417; /* fundo absoluto, fora do "aparelho" */
+  --bg-void:   #181916; /* fundo absoluto, fora do "aparelho" */
   --bg-hard:   #1d2021;
   --bg:        #282828;
   --bg1:       #3c3836;
@@ -42,7 +42,7 @@
   /* Display / dados: terminal, blocado, para títulos, badges e o dial de canais */
   --font-display: 'JetBrains Mono', 'Courier New', monospace;
   /* Corpo: geométrica, moderna — contraste deliberado com o mono acima */
-  --font-body: 'Space Grotesk', -apple-system, system-ui, sans-serif;
+  --font-body: 'DM Sans', -apple-system, system-ui, sans-serif;
 
   /* ============ ESCALA DE ESPAÇAMENTO ============ */
   --space-1: 4px;
@@ -53,9 +53,9 @@
   --space-6: 32px;
 
   /* ============ RAIOS ============ */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 12px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 26px;
 
   /* ============ CAMADAS (z-index) ============ */
   --z-scanlines: 5;

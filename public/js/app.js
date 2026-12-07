@@ -26,8 +26,6 @@ function getUltimoCanalSalvo() {
 const state = {
     currentChannel: getUltimoCanalSalvo(),
     currentItemId: null,
-    isHubOpen: false,
-    isSheetOpen: false,
     hideTimer: null
 };
 
@@ -40,14 +38,11 @@ const nodes = {
     next: document.getElementById('info-next'),
     badge: document.getElementById('info-badge'),
     btnSkip: document.getElementById('btn-skip'),
-    hub: document.getElementById('hub-overlay'),
     sheet: document.getElementById('channels-sheet'),
-    scrim: document.getElementById('sheet-scrim'),
     channelList: document.getElementById('channel-list'),
     hubGrid: document.getElementById('hub-grid'),
     tunerTrack: document.getElementById('tuner-track'),
     btnFullscreen: document.getElementById('btn-fullscreen'),
-    navItems: document.querySelectorAll('.nav-item'),
     btnSono: document.getElementById('btn-sono'),
     playerOffair: document.getElementById('player-offair'),
     playerOffairTitle: document.getElementById('player-offair-title'),
@@ -55,9 +50,7 @@ const nodes = {
     btnOffairEscolher: document.getElementById('btn-offair-escolher'),
     btnOffairRetro: document.getElementById('btn-offair-retro'),
     sonoPicker: document.getElementById('sono-picker'),
-    sonoScrim: document.getElementById('sono-scrim'),
     sonoGrid: document.getElementById('sono-grid'),
-    sonoSelectionBar: document.getElementById('sono-selection-bar'),
     sonoSelectionChips: document.getElementById('sono-selection-chips'),
     btnSonoComecar: document.getElementById('btn-sono-comecar')
 };
@@ -182,6 +175,10 @@ const sonoSlot = document.getElementById('sono-playlist-slot');
 const sonoCarregar = document.getElementById('sono-playlist-load');
 const sonoSalvar = document.getElementById('sono-playlist-save');
 const sonoStatus = document.getElementById('sono-status');
+const sonoSaved = document.getElementById('sono-saved');
+const sonoQueueCount = document.getElementById('sono-queue-count');
+const sonoTabs = document.querySelectorAll('[data-sono-view]');
+let sonoView = 'series';
 let sonoSessao = lerSonoLocal(SONO_SESSAO_KEY);
 let podeRetomarSono = false;
 
@@ -250,7 +247,7 @@ function renderSonoCard() {
     title.textContent = 'Modo Dormir';
     const action = document.createElement('button');
     action.type = 'button';
-    action.textContent = 'Escolher playlist';
+    action.textContent = 'Montar fila';
     action.onclick = () => window.toggleSonoPicker(true);
     card.append(title, action);
     if (podeRetomarSono) {
@@ -268,14 +265,26 @@ function renderSonoCard() {
     nodes.hubGrid.prepend(card);
 }
 
-window.toggleSonoPicker = async function(open) {
-    nodes.sonoPicker.classList.toggle('is-open', open);
-    nodes.sonoScrim.classList.toggle('is-visible', open);
-    if (open) {
-        sonoSelecionados = [];
-        sonoStatus.textContent = '';
-        await loadSonoCatalogo();
+function setSonoView(view) {
+    sonoView = view;
+    sonoTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.sonoView === view)));
+    sonoSaved.hidden = view !== 'listas';
+    nodes.sonoGrid.hidden = view === 'listas';
+    if (view !== 'listas') void loadSonoCatalogo();
+}
+
+sonoTabs.forEach(tab => {
+    tab.addEventListener('click', () => setSonoView(tab.dataset.sonoView));
+});
+
+window.toggleSonoPicker = function(open) {
+    if (!open) {
+        nodes.sonoPicker.close();
+    } else if (!nodes.sonoPicker.open) {
+        nodes.sheet.close();
+        nodes.sonoPicker.showModal();
         atualizarBarraSelecao();
+        setSonoView(sonoView);
     }
 };
 
@@ -284,6 +293,7 @@ async function loadSonoCatalogo() {
         nodes.sonoGrid.innerHTML = '<p class="sono-grid__loading">Carregando catálogo...</p>';
         try {
             const res = await fetch('/api/sono/catalogo');
+            if (!res.ok) throw new Error(`Catálogo indisponível (HTTP ${res.status})`);
             sonoCatalogoCache = await res.json();
         } catch (e) {
             console.error('Falha ao carregar catálogo do modo dormir', e);
@@ -298,6 +308,9 @@ async function loadSonoCatalogo() {
 function renderSonoCatalogo(data) {
     nodes.sonoGrid.replaceChildren();
 
+    const movies = sonoView === 'filmes';
+    const scrollPanel = nodes.sonoGrid.parentElement;
+    scrollPanel.scrollTop = 0;
     const bySeries = new Map();
     for (const episode of data.episodios) {
         if (!bySeries.has(episode.slug_serie)) {
@@ -308,7 +321,7 @@ function renderSonoCatalogo(data) {
 
     const search = document.createElement('input');
     search.type = 'search';
-    search.placeholder = 'Buscar série, episódio ou filme';
+    search.placeholder = movies ? 'Buscar filme' : 'Buscar série ou episódio';
     search.setAttribute('aria-label', search.placeholder);
     const searchWrap = document.createElement('div');
     searchWrap.className = 'sono-search';
@@ -319,7 +332,6 @@ function renderSonoCatalogo(data) {
 
     let activeSeries = null;
     let activeSeason = '';
-    let showMovies = false;
     const normalize = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
     function heading(text) {
@@ -360,16 +372,16 @@ function renderSonoCatalogo(data) {
         results.replaceChildren();
         const terms = normalize(search.value).trim().split(/\s+/).filter(Boolean);
         const matches = (...values) => terms.every(term => normalize(values.join(' ')).includes(term));
-        if (activeSeries || showMovies) {
+        if (activeSeries) {
             const back = document.createElement('button');
             back.type = 'button';
             back.className = 'sono-back';
-            back.textContent = '‹ Catálogo';
+            back.textContent = '‹ Todas as séries';
             back.onclick = () => {
                 activeSeries = null;
-                showMovies = false;
                 search.value = '';
                 renderResults();
+                scrollPanel.scrollTop = 0;
             };
             results.append(back);
         }
@@ -378,53 +390,71 @@ function renderSonoCatalogo(data) {
             heading(activeSeries.nome);
             const seasons = [...new Set(activeSeries.episodes.map(ep => String(ep.temporada)))];
             if (seasons.length > 1) {
-                const label = document.createElement('label');
-                label.className = 'sono-season';
-                label.textContent = 'Temporada';
-                const select = document.createElement('select');
-                select.append(new Option('Todas', ''), ...seasons.map(season => new Option(season, season)));
-                select.value = activeSeason;
-                select.onchange = () => {
-                    activeSeason = select.value;
-                    renderResults();
-                };
-                label.append(select);
-                results.append(label);
+                const filter = document.createElement('div');
+                filter.className = 'sono-seasons';
+                filter.setAttribute('role', 'group');
+                filter.setAttribute('aria-label', 'Temporadas');
+                for (const season of ['', ...seasons]) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = season ? `Temp. ${season}` : 'Todas';
+                    button.setAttribute('aria-pressed', String(activeSeason === season));
+                    button.onclick = () => {
+                        const offset = filter.scrollLeft;
+                        activeSeason = season;
+                        renderResults();
+                        const next = results.querySelector('.sono-seasons');
+                        next.scrollLeft = offset;
+                        next.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+                    };
+                    filter.append(button);
+                }
+                results.append(filter);
             }
         }
 
-        if (!activeSeries && !showMovies && terms.length === 0) {
-            heading('Séries');
+        if (!activeSeries && !movies) {
             const seriesGrid = document.createElement('div');
             seriesGrid.className = 'sono-catalog-grid';
-            for (const series of [...bySeries.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))) {
-                seriesGrid.append(catalogButton(series.nome, `${series.episodes.length} episódios`, () => {
-                    activeSeries = series;
-                    activeSeason = '';
+            const series = [...bySeries].filter(([, item]) => matches(item.nome))
+                .sort(([, a], [, b]) => a.nome.localeCompare(b.nome, 'pt-BR'));
+            for (const [slug, item] of series) {
+                const count = item.episodes.length;
+                const button = catalogButton(item.nome, `${count} ${count === 1 ? 'episódio' : 'episódios'}`, () => {
+                    activeSeries = item;
+                    activeSeason = String(item.episodes[0].temporada);
+                    search.value = '';
                     renderResults();
-                }));
+                    scrollPanel.scrollTop = 0;
+                });
+                const cover = document.createElement('span');
+                cover.className = 'sono-series-cover';
+                cover.setAttribute('aria-hidden', 'true');
+                cover.textContent = item.nome.slice(0, 1);
+                const image = document.createElement('img');
+                image.alt = '';
+                image.loading = 'lazy';
+                image.src = `/poster/${encodeURIComponent(slug)}`;
+                image.addEventListener('error', () => image.remove(), { once: true });
+                cover.append(image);
+                button.prepend(cover);
+                seriesGrid.append(button);
             }
-            results.append(seriesGrid);
-            if (data.filmes.length) {
-                results.append(catalogButton('Filmes', `${data.filmes.length} títulos`, () => {
-                    showMovies = true;
-                    renderResults();
-                }));
-            }
-            return;
+            if (series.length) results.append(seriesGrid);
+            if (!terms.length && series.length) return;
         }
 
-        const episodes = showMovies ? [] : (activeSeries?.episodes || data.episodios).filter(ep =>
-            (!activeSeries || !activeSeason || String(ep.temporada) === activeSeason) &&
+        const episodes = movies ? [] : (activeSeries?.episodes || data.episodios).filter(ep =>
+            (!activeSeason || String(ep.temporada) === activeSeason) &&
             matches(ep.nome_serie, ep.titulo, `t${ep.temporada}e${ep.episodio}`,
                 `s${String(ep.temporada).padStart(2, '0')}e${String(ep.episodio).padStart(2, '0')}`)
         );
-        const films = activeSeries ? [] : data.filmes.filter(film => matches(film.titulo));
+        const films = movies ? data.filmes.filter(film => matches(film.titulo)) : [];
         if (episodes.length && !activeSeries) heading('Episódios');
         episodes.forEach(episodeRow);
         if (films.length) heading('Filmes');
         films.forEach(film => addItem('filme', film, 'Filme', film.titulo));
-        if (!episodes.length && !films.length) {
+        if (!episodes.length && !films.length && !results.querySelector('.sono-catalog-grid')) {
             const empty = document.createElement('p');
             empty.className = 'sono-grid__loading';
             empty.textContent = 'Nenhum título encontrado.';
@@ -461,28 +491,30 @@ function toggleSonoSelecao(tipo, id, titulo, el) {
 
 function atualizarBarraSelecao() {
     const total = sonoSelecionados.length;
-    nodes.sonoSelectionBar.hidden = total === 0;
+    sonoQueueCount.textContent = `Fila · ${total} de ${SONO_MAX_ITENS}`;
 
-    nodes.sonoSelectionChips.innerHTML = sonoSelecionados.map((item, i) => `
-        <span class="sono-chip">
-            ${item.titulo}
-            <button type="button" class="sono-chip__remove" data-idx="${i}" aria-label="Remover">×</button>
-        </span>
-    `).join('');
-
-    nodes.sonoSelectionChips.querySelectorAll('.sono-chip__remove').forEach(btn => {
-        btn.onclick = (e) => {
-            e.stopPropagation();
-            const item = sonoSelecionados[parseInt(btn.dataset.idx, 10)];
-            sonoSelecionados = sonoSelecionados.filter(s => s.key !== item.key);
+    nodes.sonoSelectionChips.replaceChildren(...sonoSelecionados.map(item => {
+        const chip = document.createElement('span');
+        chip.className = 'sono-chip';
+        const title = document.createElement('span');
+        title.textContent = item.titulo;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'sono-chip__remove';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', `Remover ${item.titulo}`);
+        remove.onclick = () => {
+            sonoSelecionados = sonoSelecionados.filter(selected => selected.key !== item.key);
             atualizarBarraSelecao();
             reaplicarSelecaoVisual();
         };
-    });
+        chip.append(title, remove);
+        return chip;
+    }));
 
     atualizarListasSono();
     nodes.btnSonoComecar.disabled = total === 0;
-    nodes.btnSonoComecar.textContent = total > 0 ? `Começar (${total})` : 'Começar';
+
 }
 
 // Depois de um re-render do catálogo (busca, remoção de chip), reaplica o
@@ -530,8 +562,13 @@ nodes.btnSonoComecar.addEventListener('click', iniciarSonoMultiplo);
 
 nodes.btnSono.addEventListener('click', () => { tap(); window.toggleSonoPicker(true); });
 
-document.getElementById('channels-sheet-handle')?.addEventListener('click', () => { tap(); window.toggleChannels(); });
-document.getElementById('sono-picker-handle')?.addEventListener('click', () => { tap(); window.toggleSonoPicker(false); });
+for (const dialog of [nodes.sheet, nodes.sonoPicker]) {
+    dialog.querySelector('.modal-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close();
+    });
+}
+document.getElementById('btn-channels').addEventListener('click', () => window.toggleChannels());
 nodes.btnOffairEscolher.addEventListener('click', () => { tap(); window.toggleSonoPicker(true); });
 nodes.btnOffairRetro.addEventListener('click', () => { tap(); switchChannel('retro'); });
 
@@ -560,31 +597,9 @@ playerContainer.addEventListener('touchend', (e) => {
 /* --- NAVEGAÇÃO E UI --- */
 
 window.toggleChannels = function() {
-    state.isSheetOpen = !state.isSheetOpen;
-    nodes.sheet.classList.toggle('is-open', state.isSheetOpen);
-    nodes.scrim.classList.toggle('is-visible', state.isSheetOpen);
-
-    updateNavState('nav-list');
+    if (nodes.sheet.open) nodes.sheet.close();
+    else nodes.sheet.showModal();
 };
-
-window.toggleHub = function() {
-    nodes.hub.scrollTo({ top: 0, behavior: 'smooth' });
-    updateNavState('nav-hub');
-};
-
-window.showLive = function() {
-    state.isSheetOpen = false;
-    nodes.sheet.classList.remove('is-open');
-    nodes.scrim.classList.remove('is-visible');
-
-    updateNavState('nav-live');
-};
-
-function updateNavState(activeId) {
-    nodes.navItems.forEach(nav => {
-        nav.classList.toggle('is-active', nav.id === activeId);
-    });
-}
 
 // Tocar no título abre a sheet de canais (único acionador no mobile)
 nodes.title.addEventListener('click', () => {
@@ -879,7 +894,7 @@ async function switchChannel(slug) {
         }
     }
 
-    showLive();
+    nodes.sheet.close();
     await sync();
 
     // Inicia animação CRT Power On

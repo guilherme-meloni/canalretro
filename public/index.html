@@ -2,17 +2,26 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#1d2021">
-    <title>CanalRetro // Sintonizador</title>
+    <title>CanalRetro</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/main.css">
 </head>
 <body>
-    <div id="main">
+    <main id="main">
+        <header class="app-bar">
+            <strong class="app-brand">Canal<span>Retro</span></strong>
+            <button class="app-bar__button" id="btn-channels" type="button" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="3" y="4" width="18" height="16" rx="4"/><path d="M3 10h18m-12 0v10"/>
+                </svg>
+                Canais
+            </button>
+        </header>
 
         <!-- BEZEL: moldura do "aparelho de TV". Sem filter/backdrop-filter aqui —
              é ancestral direto do <video>. Todo o glow é box-shadow/gradiente. -->
@@ -28,7 +37,7 @@
 
                 <div class="player__topbar">
                     <span class="rec-indicator">
-                        <span class="rec-dot"></span>SINAL
+                        <span class="rec-dot"></span>Ao vivo
                     </span>
                     <div class="player__topbar-actions">
                         <button id="btn-sono" class="icon-btn" aria-label="Modo Dormir">
@@ -55,13 +64,13 @@
                 <!-- Overlay do player (HUD dinâmico) -->
                 <div id="info-overlay" class="player__overlay is-visible">
                     <div class="player__overlay-header">
-                        <h2 id="info-title">CARREGANDO<span class="cursor-blink" aria-hidden="true">_</span></h2>
+                        <h2 id="info-title">Carregando…</h2>
                         <span class="player__badge" id="info-badge"></span>
                     </div>
                     <p id="info-subtitle"></p>
                     <p id="info-next" class="player__next"></p>
                     <button id="btn-skip" class="player__skip-btn" aria-label="Pular para o próximo episódio">
-                        <span>PULAR</span>
+                        <span>Pular</span>
                         <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M6 18l8.5-6L6 6v12zm10-12v12h2V6h-2z"/></svg>
                     </button>
                 </div>
@@ -81,64 +90,55 @@
         <!-- Hub de Conteúdo (prateleira de posters) -->
         <div id="hub-overlay" class="hub">
             <div class="hub__header">
-                <h1 class="hub__title">GRADE // CANAIS</h1>
+                <h1 class="hub__title">Canais</h1>
             </div>
             <div class="hub-grid" id="hub-grid">
                 <!-- Injetado via JS -->
             </div>
         </div>
 
-        <!--
-          Troca de canal acontece via:
-            - Dial sintonizador (acima do hub) ou grade de canais — mobile
-            - Sheet lateral, sempre visível — desktop
-            - Tocar no título do canal no player abre a sheet completa
-        -->
-    </div>
+    </main>
 
-    <!-- Drawer / Bottom Sheet de Canais ("terminal do sintonizador") -->
-    <div id="channels-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Trocar canal">
-        <div class="sheet__handle" id="channels-sheet-handle"></div>
+    <dialog id="channels-sheet" class="sheet" aria-labelledby="channels-title">
+        <header class="sheet__header">
+            <h2 class="sheet__title" id="channels-title">Trocar canal</h2>
+            <button class="icon-btn modal-close" type="button" aria-label="Fechar canais" autofocus>×</button>
+        </header>
         <div class="sheet__content">
-            <div class="sheet__header">
-                <span class="sheet__eyebrow">// SINTONIZADOR</span>
-                <h2 class="sheet__title">Trocar Canal</h2>
-            </div>
-            <ul class="channel-list" id="channel-list">
-                <!-- Injetado via JS -->
-            </ul>
+            <ul class="channel-list" id="channel-list"></ul>
         </div>
-    </div>
-    <div id="sheet-scrim" class="scrim" onclick="toggleChannels()"></div>
+    </dialog>
 
-    <!-- Picker do Modo Dormir -->
-    <div id="sono-picker" class="sheet sono-picker" role="dialog" aria-modal="true" aria-label="Modo Dormir">
-        <div class="sheet__handle" id="sono-picker-handle"></div>
+    <dialog id="sono-picker" class="sheet sono-picker" aria-labelledby="sono-title">
+        <header class="sheet__header">
+            <h2 class="sheet__title" id="sono-title">Modo Dormir</h2>
+            <button class="icon-btn modal-close" type="button" aria-label="Fechar Modo Dormir" autofocus>×</button>
+        </header>
+        <nav class="sono-nav" aria-label="Catálogo do Modo Dormir">
+            <button type="button" data-sono-view="series" aria-pressed="true">Séries</button>
+            <button type="button" data-sono-view="filmes" aria-pressed="false">Filmes</button>
+            <button type="button" data-sono-view="listas" aria-pressed="false">Listas salvas</button>
+        </nav>
         <div class="sheet__content">
-            <div class="sheet__header">
-                <span class="sheet__eyebrow">// MODO DORMIR</span>
-                <h2 class="sheet__title">O que você quer ver?</h2>
-                <p class="sono-picker__hint">Escolha até 5 episódios ou filmes. Quando a fila terminar, o sinal encerra — sem continuar sozinho.</p>
-            </div>
-            <div class="sono-saved">
-                <label for="sono-playlist-slot">Lista salva</label>
+            <div class="sono-saved" id="sono-saved" hidden>
+                <label for="sono-playlist-slot">Suas listas</label>
                 <select id="sono-playlist-slot"></select>
                 <div class="sono-saved__actions">
-                    <button id="sono-playlist-load" type="button">Carregar</button>
-                    <button id="sono-playlist-save" type="button">Salvar seleção</button>
+                    <button id="sono-playlist-load" type="button">Carregar lista</button>
+                    <button id="sono-playlist-save" type="button">Salvar fila</button>
                 </div>
+            </div>
+            <div id="sono-grid" class="sono-grid"></div>
+        </div>
+        <footer id="sono-selection-bar" class="sono-selection-bar">
+            <div class="sono-queue">
+                <strong id="sono-queue-count" aria-live="polite">Fila · 0 de 5</strong>
+                <div id="sono-selection-chips" class="sono-selection-chips"></div>
                 <p id="sono-status" role="status"></p>
             </div>
-            <div id="sono-grid" class="sono-grid">
-                <!-- Injetado via JS -->
-            </div>
-        </div>
-        <div id="sono-selection-bar" class="sono-selection-bar" hidden>
-            <div id="sono-selection-chips" class="sono-selection-chips"></div>
-            <button id="btn-sono-comecar" class="sono-selection-bar__start" disabled>Começar</button>
-        </div>
-    </div>
-    <div id="sono-scrim" class="scrim" onclick="toggleSonoPicker(false)"></div>
+            <button id="btn-sono-comecar" class="sono-selection-bar__start" type="button" disabled>Assistir</button>
+        </footer>
+    </dialog>
 
     <script type="module" src="js/app.js"></script>
 </body>

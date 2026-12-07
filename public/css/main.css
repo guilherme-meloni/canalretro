@@ -546,69 +546,6 @@ body {
 /* ============================================================
    BOTTOM SHEET — "terminal do sintonizador"
    ============================================================ */
-.sheet {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    width: 100%;
-    max-width: none;
-    background-color: var(--bg-hard);
-    border-top: 2px solid var(--bg1);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    z-index: var(--z-sheet);
-    transform: translateY(100%);
-    transition: transform var(--transition-slow) var(--ease-snap);
-    max-height: 82vh;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 -20px 60px rgba(0,0,0,.6);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-.sheet.is-open { transform: translateY(0); }
-
-.sheet__handle {
-    width: 40px;
-    height: 4px;
-    background: var(--bg3);
-    border-radius: 2px;
-    margin: var(--space-3) auto;
-    cursor: pointer;
-    /* área de toque real bem maior que a barrinha visível */
-    padding: var(--space-3) var(--space-6);
-    background-clip: content-box;
-    box-sizing: content-box;
-}
-
-.sheet__content {
-    flex: 1;
-    overflow-y: auto;
-    padding: 0 var(--space-4) var(--space-6);
-}
-
-.sheet__header { margin-bottom: var(--space-4); }
-
-.sheet__eyebrow {
-    display: block;
-    font-family: var(--font-display);
-    font-size: .65rem;
-    font-weight: 700;
-    color: var(--accent);
-    letter-spacing: .1em;
-    margin-bottom: 2px;
-}
-
-.sheet__title {
-    font-family: var(--font-display);
-    font-size: 1.1rem;
-    font-weight: 700;
-    color: var(--fg);
-    margin: 0;
-    text-transform: uppercase;
-    letter-spacing: .02em;
-}
-
 .channel-list {
     list-style: none;
     padding: 0;
@@ -692,20 +629,6 @@ body {
     50% { opacity: 1; }
 }
 
-.scrim {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,.7);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
-    z-index: var(--z-scrim);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--transition-base);
-}
-
-.scrim.is-visible { opacity: 1; pointer-events: auto; }
-
 /* ============================================================
    DESKTOP LAYOUT
    ============================================================ */
@@ -732,31 +655,7 @@ body {
         gap: var(--space-4);
     }
 
-    .sheet {
-        transform: translateX(0);
-        position: static;
-        width: 200px;
-        max-width: none;
-        max-height: none;
-        border-right: 2px solid var(--bg1);
-        border-top: none;
-        border-radius: 0;
-        background-color: var(--bg-hard);
-        height: auto;
-        z-index: auto;
-        box-shadow: none;
-        padding-bottom: 0;
-        order: -1;
-    }
 
-    body { flex-direction: row; }
-    #main { order: 2; }
-
-    .sheet__handle { display: none; }
-    .sheet__content { padding: var(--space-5) var(--space-4); }
-
-    .scrim { display: none; }
-    #sono-scrim { display: block; }
 }
 
 /* ============================================================
@@ -875,19 +774,6 @@ body {
 /* ============================================================
    PICKER DO MODO DORMIR — reaproveita a sheet lateral existente
    ============================================================ */
-.sono-picker__hint {
-    font-size: .78rem;
-    color: var(--fg-dim);
-    margin: 4px 0 0;
-    line-height: 1.4;
-}
-
-#sono-grid {
-    margin-top: 16px;
-    max-height: calc(100vh - 220px);
-    overflow-y: auto;
-}
-
 .sono-grid__loading {
     color: var(--fg-dim);
     font-family: var(--font-display);
@@ -932,8 +818,7 @@ body {
 .sono-results { display: grid; gap: var(--space-2); }
 .sono-catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .sono-catalog-button,
-.sono-back,
-.sono-season select {
+.sono-back {
     color: var(--fg);
     background: var(--bg-hard);
     border: 1px solid var(--bg3);
@@ -956,8 +841,6 @@ body {
 .sono-episode-row::after { content: '+'; grid-column: 2; grid-row: 1 / span 2; color: var(--fg-dim); }
 .sono-episode-row.is-selected::after { content: '✓'; color: var(--accent); }
 .sono-back { justify-self: start; padding: 0 var(--space-3); cursor: pointer; }
-.sono-season { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.sono-season select { padding: 0 var(--space-3); }
 
 .sono-selection-bar {
     flex-shrink: 0;
@@ -1024,37 +907,6 @@ body {
     cursor: not-allowed;
 }
 
-@media (min-width: 768px) {
-    /* O Modo Dormir NÃO deve virar uma sidebar fixa como o menu de canais —
-       ele é sempre um overlay que abre/fecha por clique, em qualquer
-       orientação/largura de tela. Sobrescreve especificamente o que o
-       .sheet genérico define lá em cima pra telas largas. */
-    .sono-picker {
-        position: fixed;
-        top: 0;
-        bottom: 0;
-        right: 0;
-        left: auto;
-        width: 340px;
-        max-width: 90vw;
-        height: 100%;
-        max-height: none;
-        transform: translateX(100%);
-        transition: transform var(--transition-slow) var(--ease-snap);
-        border-left: 2px solid var(--bg1);
-        border-right: none;
-        border-radius: 0;
-        z-index: var(--z-sheet);
-        box-shadow: -20px 0 60px rgba(0,0,0,.6);
-        order: initial;
-    }
-
-    .sono-picker.is-open { transform: translateX(0); }
-
-    .sono-picker .sheet__handle { display: none; }
-}
-
-
 @media (orientation: landscape) and (max-height: 540px) {
     .player { max-height: 52svh; }
 }
@@ -1085,8 +937,6 @@ body {
 .sono-hub-card .sono-hub-card__resume { border-color: var(--accent); }
 .sono-saved { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
 .sono-saved__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.sono-saved p { margin: 0; color: var(--fg2); }
-.sono-saved p:empty { display: none; }
 .sono-saved button:disabled { opacity: .55; }
 .icon-btn[hidden] { display: none; }
 
@@ -1105,3 +955,315 @@ html.android-pip .tuner,
 html.android-pip .hub,
 html.android-pip .sheet,
 html.android-pip .scrim { display: none; }
+
+/* Gruvbox. O vidro é aplicado a barras e controles, longe da árvore do vídeo. */
+:root {
+    color-scheme: dark;
+    --ui-line: rgba(213, 196, 161, .17);
+    --ui-glass: rgba(49, 46, 40, .82);
+    --ui-glass-light: linear-gradient(150deg, rgba(235, 219, 178, .12), transparent 64%);
+    --ui-inset: inset 0 1px 0 rgba(235, 219, 178, .13);
+}
+
+body { background: var(--bg-void); }
+#main { width: 100%; padding-top: max(env(safe-area-inset-top), 8px); }
+
+.app-bar, .tuner, .sono-nav, .sono-selection-bar,
+.icon-btn, .app-bar__button, .tuner__ch, .player__skip-btn,
+.sono-hub-card button, .sono-saved button, .sono-seasons button, .sono-back {
+    background: var(--ui-glass-light), var(--ui-glass);
+    border: 1px solid var(--ui-line);
+    box-shadow: var(--ui-inset);
+    -webkit-backdrop-filter: blur(16px) saturate(125%);
+    backdrop-filter: blur(16px) saturate(125%);
+}
+
+.app-bar {
+    margin: 0 var(--space-4) var(--space-3);
+    padding: 5px 6px 5px 14px;
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 22px;
+}
+.app-brand { color: var(--fg); font-size: 1.24rem; letter-spacing: -.04em; }
+.app-brand span { color: var(--yellow-b); }
+.app-bar__button {
+    min-height: 42px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 17px;
+    padding: 0 12px;
+    font: 600 .88rem var(--font-body);
+    color: var(--fg);
+    cursor: pointer;
+}
+
+.signal-frame {
+    padding: 0 var(--space-4);
+    background: none;
+    border: 0;
+    box-shadow: none;
+}
+.player {
+    background: #11110f;
+    border: 1px solid var(--ui-line);
+    border-radius: 22px;
+    box-shadow: 0 12px 24px rgba(0, 0, 0, .24);
+}
+.player__scanlines { opacity: .12; }
+.rec-indicator {
+    border: 1px solid rgba(251,73,52,.25);
+    border-radius: 999px;
+    font: 650 .72rem var(--font-body);
+    letter-spacing: 0;
+    padding: 6px 9px;
+}
+.rec-dot { box-shadow: none; animation: none; }
+.icon-btn { border-radius: 14px; width: 44px; height: 44px; }
+.icon-btn:hover { box-shadow: var(--ui-inset); border-color: var(--fg-dim); }
+.player__skip-btn {
+    color: var(--fg);
+    border-radius: 12px;
+    min-height: 40px;
+    font-family: var(--font-body);
+    letter-spacing: normal;
+}
+.player__skip-btn:hover { color: var(--bg-hard); background: var(--yellow-b); }
+.player__overlay #info-title {
+    font-family: var(--font-body);
+    text-transform: none;
+    letter-spacing: -.02em;
+    text-shadow: 0 1px 8px #000;
+}
+
+.tuner {
+    min-height: 55px;
+    margin: var(--space-3) var(--space-4) 0;
+    padding: 5px 0 5px 8px;
+    border-radius: 20px;
+}
+.tuner__label, .tuner__fade { display: none; }
+.tuner__track { padding-right: 8px; }
+.tuner__ch {
+    min-height: 42px;
+    border-radius: 14px;
+    color: var(--fg2);
+    font-family: var(--font-body);
+}
+.tuner__ch.is-active {
+    border-color: rgba(250,189,47,.48);
+    background: rgba(215,153,33,.15);
+    box-shadow: var(--ui-inset);
+}
+.tuner__ch.is-active .tuner__num { text-shadow: none; }
+
+.hub { background: none; padding-top: 18px; }
+.hub__title {
+    font-family: var(--font-body);
+    text-transform: none;
+    font-size: 1.22rem;
+    letter-spacing: -.03em;
+}
+.hub__title::before { content: none; }
+.hub-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 94px), 1fr)); }
+.hub-card {
+    border-color: var(--ui-line);
+    border-radius: 18px;
+    background: var(--bg-hard);
+    box-shadow: none;
+    animation: none;
+}
+.hub-card:hover { box-shadow: none; border-color: var(--fg-dim); }
+.hub-card.is-active { border-color: var(--yellow-b); box-shadow: 0 0 0 1px var(--yellow-b); }
+.hub-card-title { font-size: .83rem; padding: 9px 8px; }
+.hub-card-image-container { border-radius: 17px 17px 0 0; }
+.hub-card .badge { border-radius: 999px; box-shadow: none; }
+.sono-hub-card {
+    border-color: var(--ui-line);
+    border-radius: 20px;
+    background: #322b30;
+    padding: var(--space-3) var(--space-4);
+}
+.sono-hub-card button { border-radius: 14px; }
+.sono-hub-card__resume { color: var(--aqua-b); }
+
+.sheet {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: min(92vh, 840px);
+    max-height: min(92dvh, 840px);
+    margin: 0 auto;
+    padding: 0;
+    border: 1px solid var(--ui-line);
+    border-bottom: 0;
+    border-radius: 26px 26px 0 0;
+    background: #27251f;
+    color: var(--fg);
+    overflow: hidden;
+    box-shadow: 0 20px 64px rgba(0, 0, 0, .55);
+}
+.sheet[open] { display: flex; flex-direction: column; }
+.sheet::backdrop { background: rgba(15, 15, 12, .72); }
+.sheet__header {
+    min-height: 63px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px var(--space-4);
+}
+.sheet__title { font-size: 1.25rem; margin: 0; letter-spacing: -.03em; }
+.modal-close { flex: 0 0 auto; font-size: 1.55rem; }
+.sheet__content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--space-4) 14px;
+}
+.channel-item {
+    border: 1px solid var(--ui-line);
+    border-radius: 16px;
+    box-shadow: none;
+}
+.channel-item.is-active { border-color: var(--yellow-b); box-shadow: none; }
+
+.sono-picker { height: min(88dvh, 800px); }
+.sono-nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    margin: 0 var(--space-4) 12px;
+    padding: 4px;
+    border-radius: 17px;
+    flex-shrink: 0;
+}
+.sono-nav button, .sono-seasons button {
+    min-height: 42px;
+    border-radius: 13px;
+    color: var(--fg2);
+    font: 650 .84rem var(--font-body);
+    cursor: pointer;
+}
+.sono-nav button { border: 1px solid transparent; background: transparent; }
+.sono-nav button[aria-pressed="true"], .sono-seasons button[aria-pressed="true"] {
+    color: var(--yellow-b);
+    border-color: rgba(250,189,47,.25);
+    background: rgba(215,153,33,.16);
+}
+.sono-search {
+    background: #27251f;
+    padding: 2px 0 8px;
+    margin-bottom: 5px;
+}
+.sono-search input {
+    background: #1f1e19;
+    border-color: var(--ui-line);
+    min-height: 45px;
+    border-radius: 15px;
+    font-size: 1rem;
+}
+.sono-search input:focus { box-shadow: none; }
+.sono-section__title {
+    font-family: var(--font-body);
+    text-transform: none;
+    font-size: 1.08rem;
+    letter-spacing: -.02em;
+}
+.sono-catalog-grid { gap: 9px; }
+.sono-catalog-button {
+    border-color: var(--ui-line);
+    min-width: 0;
+    background: #302d25;
+    border-radius: 16px;
+}
+.sono-catalog-grid .sono-catalog-button {
+    grid-template-columns: 40px minmax(0, 1fr);
+    padding: 8px;
+    column-gap: 8px;
+    align-items: center;
+    line-height: 1.13;
+}
+.sono-series-cover {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 56px;
+    overflow: hidden;
+    border-radius: 9px;
+    color: var(--yellow-b);
+    background: #453c27;
+    grid-row: span 2;
+}
+.sono-series-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sono-catalog-grid strong { font-size: .85rem; }
+.sono-catalog-grid .sono-catalog-button > span:last-child { font-size: .73rem; }
+.sono-episode-row { min-height: 60px; }
+.sono-episode-row::after {
+    display: grid;
+    place-items: center;
+    width: 31px;
+    height: 31px;
+    border: 1px solid var(--ui-line);
+    border-radius: 50%;
+    font-size: 1.1rem;
+}
+.sono-episode-row.is-selected { border-color: #78936a; background: #2f3829; }
+.sono-seasons {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 5px;
+    scrollbar-width: thin;
+}
+.sono-seasons button { flex: 0 0 auto; padding: 0 12px; }
+.sono-saved { padding: 6px 0; }
+.sono-saved label { font-weight: 700; }
+.sono-saved select { background: #1f1e19; border-color: var(--ui-line); }
+.sono-selection-bar {
+    margin: 0;
+    padding: 11px var(--space-4) max(12px, env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    align-items: flex-start;
+}
+.sono-queue { flex: 1 1 auto; min-width: 0; font-size: .85rem; }
+.sono-queue > strong { display: block; margin-bottom: 5px; }
+.sono-selection-chips { max-height: 73px; }
+.sono-chip { max-width: 100%; border-color: var(--ui-line); font-size: .76rem; }
+.sono-chip > span { overflow-wrap: anywhere; }
+.sono-chip__remove { min-width: 25px; min-height: 25px; }
+.sono-queue p { margin: 4px 0 0; color: var(--fg2); }
+.sono-queue p:empty { display: none; }
+.sono-selection-bar__start {
+    min-height: 44px;
+    border-radius: 15px;
+    font-family: var(--font-body);
+    color: #202019;
+    background: var(--yellow-b);
+    box-shadow: var(--ui-inset);
+}
+.sono-selection-bar__start:disabled { opacity: .55; }
+[hidden] { display: none !important; }
+html.android-pip .app-bar { display: none; }
+
+@media (min-width: 768px) {
+    .hub-grid { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); }
+    .sheet {
+        inset: 0;
+        width: min(620px, calc(100% - 40px));
+        margin: auto;
+        border: 1px solid var(--ui-line);
+        border-radius: 26px;
+    }
+    #channels-sheet { width: min(430px, calc(100% - 40px)); }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+    .app-bar { display: none; }
+    .sheet { max-height: 96dvh; }
+}
