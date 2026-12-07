@@ -44,7 +44,7 @@ export class Scheduler {
 
     private async fillQueue() {
         let lastItem = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' ORDER BY end_time DESC LIMIT 1").get() as any;
-        let startTime = lastItem ? lastItem.end_time : Date.now();
+        let startTime = Math.max(lastItem?.end_time ?? 0, Date.now());
 
         while (true) {
             const count = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'retro'").get() as { count: number };

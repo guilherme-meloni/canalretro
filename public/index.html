@@ -74,6 +74,8 @@
                     </div>
                     <p id="info-subtitle"></p>
                     <p id="info-next" class="player__next"></p>
+                    <p id="info-countdown" class="player__countdown"></p>
+                    <span id="player-audio-status" class="player__audio-status" role="status" hidden></span>
                     <button id="btn-skip" class="player__skip-btn" aria-label="Pular para o próximo episódio">
                         <span>Pular</span>
                         <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M6 18l8.5-6L6 6v12zm10-12v12h2V6h-2z"/></svg>
@@ -110,6 +112,19 @@
             <button class="icon-btn modal-close" type="button" aria-label="Fechar canais" autofocus>×</button>
         </header>
         <div class="sheet__content">
+            <button id="btn-background-audio" class="app-bar__button" type="button" aria-pressed="false" hidden>Áudio com tela desligada</button>
+            <details class="channel-shortcuts">
+                <summary>Atalhos do teclado</summary>
+                <dl>
+                    <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Trocar canal</dd></div>
+                    <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Ajustar volume</dd></div>
+                    <div><dt><kbd>Shift</kbd> + <kbd>N</kbd></dt><dd>Pular</dd></div>
+                    <div><dt><kbd>M</kbd></dt><dd>Silenciar</dd></div>
+                    <div><dt><kbd>F</kbd></dt><dd>Tela cheia</dd></div>
+                    <div><dt><kbd>P</kbd></dt><dd>Vídeo em janela</dd></div>
+                    <div><dt><kbd>C</kbd></dt><dd>Abrir canais</dd></div>
+                </dl>
+            </details>
             <ul class="channel-list" id="channel-list"></ul>
         </div>
     </dialog>

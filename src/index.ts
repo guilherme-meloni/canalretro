@@ -59,6 +59,16 @@ function isNative(filePath: string): boolean {
     return ['.mp4', '.m4v', '.webm'].includes(ext);
 }
 
+function nextProgram(item: { tipo: string; media_id: number | null; start_time: number } | undefined, now: number) {
+    if (!item?.media_id) return null;
+    const table = item.tipo === 'filme' ? 'filmes' : 'media';
+    const media = db.prepare(`SELECT titulo FROM ${table} WHERE id = ?`).get(item.media_id) as { titulo: string } | undefined;
+    return {
+        titulo: media?.titulo || (item.tipo === 'filme' ? 'Filme' : 'Episódio'),
+        em_segundos: Math.max(0, (item.start_time - now) / 1000)
+    };
+}
+
 // API: Now Playing (Modo 1)
 server.get('/api/now', async (request, reply) => {
     const now = Date.now();
@@ -73,6 +83,12 @@ server.get('/api/now', async (request, reply) => {
     const mediaInfo = current.media_id ? db.prepare("SELECT * FROM media WHERE id = ?").get(current.media_id) as any : null;
     const next = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(current.end_time) as any;
     
+    const nextEpisode = db.prepare(`
+        SELECT tipo, media_id, start_time FROM schedule
+        WHERE canal = 'retro' AND tipo = 'episodio_parte' AND ordem_no_bloco = 1
+        AND start_time >= ? ORDER BY start_time LIMIT 1
+    `).get(current.end_time) as Parameters<typeof nextProgram>[0];
+
     let serie = null;
     let episodio = null;
 
@@ -99,6 +115,7 @@ server.get('/api/now', async (request, reply) => {
         serie,
         episodio,
         proximo: next ? { tipo: next.tipo, nome: next.tipo === 'episodio_parte' ? 'Episódio' : next.tipo } : null,
+        proximo_programa: nextProgram(nextEpisode, now),
         faixa_atual: current.faixa_horaria
     };
 });
@@ -148,7 +165,8 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
             titulo: media.titulo,
             progress: `ep ${currentProgress} de ${totalEpisodes.count}`
         },
-        proximo
+        proximo,
+        proximo_programa: proximo ? { titulo: proximo.titulo, em_segundos: (channel.end_time - now) / 1000 } : null
     };
 });
 
@@ -182,6 +200,12 @@ async function getLinearNow(canal: string) {
     // 'dormir' automaticamente (só o próprio usuário, escolhendo de novo).
     const next = db.prepare("SELECT * FROM schedule WHERE canal = ? AND start_time >= ? ORDER BY start_time ASC LIMIT 1").get(canal, current.end_time) as any;
 
+    const scheduledProgram = canal === 'filmes' ? db.prepare(`
+        SELECT tipo, media_id, start_time FROM schedule
+        WHERE canal = 'filmes' AND tipo = 'filme' AND ordem_no_bloco = 1
+        AND start_time >= ? ORDER BY start_time LIMIT 1
+    `).get(current.end_time) as Parameters<typeof nextProgram>[0] : next;
+
     const seek = (now - current.start_time) / 1000 + current.seek_inicio;
     const caminho = isNative(current.caminho_arquivo) ? `/stream/${current.id}` : `/stream/${current.id}?t=${seek}`;
 
@@ -195,6 +219,7 @@ async function getLinearNow(canal: string) {
         serie: info ? { nome: info.titulo, thumb: info.thumb_path } : null,
         episodio: info ? { titulo: info.titulo, sinopse: info.sinopse } : null,
         proximo: next ? { tipo: next.tipo, nome: next.tipo === 'filme' ? 'Filme' : (next.tipo === 'bumper' ? 'Comercial' : next.tipo) } : null,
+        proximo_programa: nextProgram(scheduledProgram, now),
         faixa_atual: current.faixa_horaria
     };
 }

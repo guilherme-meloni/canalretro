@@ -10,4 +10,6 @@
     <string name="change_server">Alterar servidor</string>
     <string name="sleep_screen_admin">CanalRetro · apagar tela</string>
     <string name="sleep_screen_help">Permite bloquear o celular somente quando a fila do Modo Dormir terminar. Você pode desativar a opção no CanalRetro.</string>
+    <string name="audio_notification">Áudio em segundo plano</string>
+    <string name="audio_stop">Parar áudio</string>
 </resources>

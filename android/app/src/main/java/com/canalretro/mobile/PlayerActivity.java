@@ -4,7 +4,10 @@ import android.app.PictureInPictureParams;
 import android.app.admin.DevicePolicyManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -26,6 +29,7 @@ import android.widget.FrameLayout;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -46,6 +50,20 @@ public class PlayerActivity extends AppCompatActivity {
     private AlertDialog connectionError;
     private boolean pictureInPictureAvailable;
     private boolean videoPlaying;
+    private boolean audioEnabled;
+    private boolean audioServiceRunning;
+    private boolean audioReceiverRegistered;
+    private final BroadcastReceiver audioStopReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            audioEnabled = false;
+            audioServiceRunning = false;
+            if (player != null) {
+                player.evaluateJavascript(
+                    "window.CanalRetroAndroid?.onmessage?.({data:'audio:stopped'})", null);
+            }
+        }
+    };
     private Insets cameraInsets = Insets.NONE;
 
     @Override
@@ -75,6 +93,9 @@ public class PlayerActivity extends AppCompatActivity {
         player.getSettings().setAllowContentAccess(false);
         player.setBackgroundColor(0xff1d2021);
         configureWebControls();
+        ContextCompat.registerReceiver(this, audioStopReceiver,
+            new IntentFilter(BackgroundAudioService.AUDIO_STOPPED), ContextCompat.RECEIVER_NOT_EXPORTED);
+        audioReceiverRegistered = true;
         player.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -163,9 +184,19 @@ public class PlayerActivity extends AppCompatActivity {
                 String action = message.getData();
                 if ("status".equals(action)) {
                     if (!pictureInPictureAvailable) reply.postMessage("pip:unavailable");
+                    reply.postMessage(audioEnabled ? "audio:on" : "audio:off");
                     if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_DEVICE_ADMIN)) {
                         reply.postMessage(sleepLockEnabled() ? "sleep:on" : "sleep:off");
                     }
+                } else if ("audio:toggle".equals(action) && hasWindowFocus()) {
+                    audioEnabled = !audioEnabled;
+                    if (audioEnabled && videoPlaying) startBackgroundAudio();
+                    if (!audioEnabled) stopBackgroundAudio();
+                    reply.postMessage(audioEnabled ? "audio:on" : "audio:off");
+                } else if ("audio:finished".equals(action)) {
+                    audioEnabled = false;
+                    stopBackgroundAudio();
+                    reply.postMessage("audio:off");
                 } else if ("sleep:toggle".equals(action) && hasWindowFocus()) {
                     toggleSleepLock();
                     reply.postMessage(sleepLockEnabled() ? "sleep:on" : "sleep:off");
@@ -181,11 +212,29 @@ public class PlayerActivity extends AppCompatActivity {
                     boolean playing = "ready".equals(action);
                     if (videoPlaying == playing) return;
                     videoPlaying = playing;
+                    if (playing && audioEnabled && hasWindowFocus()) startBackgroundAudio();
                     if (pictureInPictureAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         setPictureInPictureParams(pictureInPictureParams());
                     }
                 }
             });
+    }
+
+    private void startBackgroundAudio() {
+        if (audioServiceRunning) return;
+        try {
+            ContextCompat.startForegroundService(this, new Intent(this, BackgroundAudioService.class));
+            audioServiceRunning = true;
+        } catch (IllegalStateException | SecurityException error) {
+            audioEnabled = false;
+            player.evaluateJavascript("window.CanalRetroAndroid?.onmessage?.({data:'audio:off'})", null);
+        }
+    }
+
+    private void stopBackgroundAudio() {
+        if (!audioServiceRunning) return;
+        stopService(new Intent(this, BackgroundAudioService.class));
+        audioServiceRunning = false;
     }
 
     private ComponentName sleepAdmin() {
@@ -313,6 +362,8 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        stopBackgroundAudio();
+        if (audioReceiverRegistered) unregisterReceiver(audioStopReceiver);
         if (connectionError != null) connectionError.dismiss();
         exitFullscreen();
         if (player != null) {

@@ -36,6 +36,8 @@ const nodes = {
     title: document.getElementById('info-title'),
     subtitle: document.getElementById('info-subtitle'),
     next: document.getElementById('info-next'),
+    countdown: document.getElementById('info-countdown'),
+    audioStatus: document.getElementById('player-audio-status'),
     badge: document.getElementById('info-badge'),
     btnSkip: document.getElementById('btn-skip'),
     sheet: document.getElementById('channels-sheet'),
@@ -62,17 +64,42 @@ function tap() {
 
 /* --- PLAYER HUD (Seção 4.1) --- */
 
-function showOverlay() {
-    nodes.overlay.classList.add('is-visible');
-    clearTimeout(state.hideTimer);
-    state.hideTimer = setTimeout(() => {
-        nodes.overlay.classList.remove('is-visible');
-    }, 3000);
+const playerFrame = document.getElementById('player-container');
+let nextProgramme = null;
+let volumeWasSet = false;
+
+function updateCountdown() {
+    nodes.countdown.textContent = nextProgramme
+        ? `Em ${formatCountdown(Math.max(0, Math.ceil((nextProgramme.at - performance.now()) / 1000)))}`
+        : '';
 }
 
-// Interação no player para mostrar HUD
-document.getElementById('player-container').addEventListener('touchstart', showOverlay, { passive: true });
-document.getElementById('player-container').addEventListener('mousemove', showOverlay, { passive: true });
+function formatCountdown(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    const remaining = String(seconds % 60).padStart(2, '0');
+    return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${remaining}` : `${minutes}:${remaining}`;
+}
+
+function showOverlay() {
+    playerFrame.classList.add('is-hud-visible');
+    nodes.overlay.classList.add('is-visible');
+    updateCountdown();
+    clearTimeout(state.hideTimer);
+    state.hideTimer = setTimeout(() => {
+        playerFrame.classList.remove('is-hud-visible');
+        nodes.overlay.classList.remove('is-visible');
+        nodes.audioStatus.hidden = true;
+    }, 3500);
+}
+
+playerFrame.addEventListener('pointerdown', showOverlay, { passive: true });
+playerFrame.addEventListener('pointermove', showOverlay, { passive: true });
+playerFrame.addEventListener('focusin', showOverlay);
+setInterval(() => {
+    if (playerFrame.classList.contains('is-hud-visible')) updateCountdown();
+}, 1000);
+showOverlay();
 
 /* --- FULLSCREEN (Seção 4.1) --- */
 
@@ -101,10 +128,24 @@ async function toggleFullscreen() {
 const nativePip = window.CanalRetroAndroid;
 const sleepScreen = document.getElementById('sono-screen');
 const sleepScreenToggle = document.getElementById('sono-screen-toggle');
+const backgroundAudio = document.getElementById('btn-background-audio');
 let completedSleep = null;
 if (nativePip) {
     nativePip.onmessage = event => {
         if (event.data === 'pip:unavailable') pipButton.hidden = true;
+        if (event.data === 'audio:on' || event.data === 'audio:off') {
+            const enabled = event.data === 'audio:on';
+            backgroundAudio.hidden = false;
+            backgroundAudio.setAttribute('aria-pressed', String(enabled));
+            backgroundAudio.textContent = enabled ? 'Áudio com tela desligada · ativado' : 'Áudio com tela desligada';
+        }
+        if (event.data === 'audio:stopped') {
+            nodes.player.muted = true;
+            volumeWasSet = true;
+            nodes.player.pause();
+            backgroundAudio.setAttribute('aria-pressed', 'false');
+            backgroundAudio.textContent = 'Áudio com tela desligada';
+        }
         if (event.data === 'sleep:on' || event.data === 'sleep:off') {
             const enabled = event.data === 'sleep:on';
             sleepScreen.hidden = false;
@@ -113,6 +154,14 @@ if (nativePip) {
         }
     };
     sleepScreenToggle.onclick = () => nativePip.postMessage('sleep:toggle');
+    backgroundAudio.onclick = () => {
+        if (backgroundAudio.getAttribute('aria-pressed') === 'false') {
+            volumeWasSet = true;
+            nodes.player.muted = false;
+            nodes.player.play().catch(() => {});
+        }
+        nativePip.postMessage('audio:toggle');
+    };
 }
 const pipButton = document.getElementById('btn-pip');
 pipButton.hidden = !nativePip && !document.pictureInPictureEnabled;
@@ -622,6 +671,7 @@ document.getElementById('btn-fullscreen-channels').addEventListener('click', () 
 
 // Mantém os modais no contexto visível do player quando ele ocupa a tela.
 document.addEventListener('fullscreenchange', () => {
+    showOverlay();
     const host = document.fullscreenElement || document.body;
     for (const dialog of [nodes.sheet, nodes.sonoPicker]) {
         if (dialog.parentElement !== host) {
@@ -777,6 +827,9 @@ async function sync() {
 
         if (channel !== state.currentChannel) return;
         if (data.error) {
+            nextProgramme = null;
+            nodes.next.textContent = '';
+            updateCountdown();
             // Modo dormir terminando é sempre um erro "de verdade" (sem
             // continuação por design) — mostra na hora. Pros outros canais,
             // um único poll vazio pode só ser uma corrida momentânea logo
@@ -809,11 +862,18 @@ async function sync() {
             } else {
                 setOffairMessage('CANAL INDISPONÍVEL', 'Sem conteúdo neste canal no momento.', false);
             }
+            nativePip?.postMessage('audio:finished');
             nodes.playerOffair.classList.add('is-visible');
             return;
         }
 
         syncErrorStreak = 0;
+        const upcoming = data.proximo_programa;
+        nextProgramme = upcoming && Number.isFinite(upcoming.em_segundos)
+            ? { at: performance.now() + upcoming.em_segundos * 1000 }
+            : null;
+        nodes.next.textContent = upcoming?.titulo ? `A seguir: ${upcoming.titulo}` : '';
+        updateCountdown();
         if (!nodes.player.error) nodes.playerOffair.classList.remove('is-visible');
 
         const isTranscoded = data.caminho.includes('?t=');
@@ -894,14 +954,12 @@ function updateUI(data) {
             nodes.title.innerText = 'Intervalo';
             nodes.subtitle.innerText = data.tipo.charAt(0).toUpperCase() + data.tipo.slice(1);
         }
-        nodes.next.innerText = data.proximo ? `A seguir: ${data.proximo.nome}` : '';
 
     } else if (state.currentChannel === 'dormir') {
         nodes.badge.innerText = 'DORMIR';
         nodes.badge.style.backgroundColor = 'var(--purple)';
         nodes.title.innerText = data.serie?.nome || 'Modo Dormir';
         nodes.subtitle.innerText = '';
-        nodes.next.innerText = '';
 
     } else {
         nodes.badge.innerText = '';
@@ -909,7 +967,6 @@ function updateUI(data) {
 
         nodes.title.innerText = data.serie.nome;
         nodes.subtitle.innerText = `T${data.episodio.temporada} E${data.episodio.numero} - ${data.episodio.titulo}`;
-        nodes.next.innerText = data.proximo ? `A seguir: T${data.proximo.temporada} E${data.proximo.numero} - ${data.proximo.titulo}` : '';
     }
 
     if ('mediaSession' in navigator) {
@@ -939,6 +996,9 @@ async function switchChannel(slug) {
         if (control.matches('button')) control.setAttribute('aria-pressed', String(active));
     }
     state.currentItemId = null;
+    nextProgramme = null;
+    nodes.next.textContent = '';
+    updateCountdown();
 
     if (slug !== 'dormir') {
         try {
@@ -980,13 +1040,75 @@ if ('mediaSession' in navigator) {
 
 // Unmute on first click
 document.body.addEventListener('click', () => {
-    if (nodes.player.muted) {
+    if (nodes.player.muted && !volumeWasSet) {
         nodes.player.muted = false;
         nodes.player.play().catch(error => {
             if (error.name !== 'AbortError') console.error('Falha ao iniciar o vídeo', error);
         });
     }
 }, { once: true });
+
+function showAudioLevel() {
+    nodes.audioStatus.textContent = nodes.player.muted ? 'Sem som' : `Volume ${Math.round(nodes.player.volume * 100)}%`;
+    nodes.audioStatus.hidden = false;
+    showOverlay();
+}
+
+function stepChannel(direction) {
+    const channels = [...nodes.tunerTrack.querySelectorAll('[data-slug]')].map(button => button.dataset.slug);
+    if (!channels.length) return;
+    const active = channels.indexOf(state.currentChannel);
+    const next = active < 0 ? (direction > 0 ? 0 : channels.length - 1) : (active + direction + channels.length) % channels.length;
+    void switchChannel(channels[next]);
+}
+
+document.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+        event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]') ||
+        nodes.sheet.open || nodes.sonoPicker.open) return;
+
+    const key = event.key.toLowerCase();
+    if (event.shiftKey && key !== 'n') return;
+    switch (key) {
+        case 'n':
+            if (!event.shiftKey || event.repeat) return;
+            void skipCurrentItem();
+            break;
+        case 'arrowup':
+        case 'arrowdown':
+            volumeWasSet = true;
+            nodes.player.volume = Math.min(1, Math.max(0, nodes.player.volume + (key === 'arrowup' ? .1 : -.1)));
+            nodes.player.muted = nodes.player.volume === 0;
+            showAudioLevel();
+            break;
+        case 'arrowleft':
+        case 'arrowright':
+            if (event.repeat) return;
+            stepChannel(key === 'arrowright' ? 1 : -1);
+            break;
+        case 'm':
+            if (event.repeat) return;
+            volumeWasSet = true;
+            nodes.player.muted = !nodes.player.muted;
+            showAudioLevel();
+            break;
+        case 'f':
+            if (event.repeat) return;
+            void toggleFullscreen();
+            break;
+        case 'p':
+            if (event.repeat || pipButton.hidden || pipButton.disabled) return;
+            pipButton.click();
+            break;
+        case 'c':
+            if (event.repeat) return;
+            window.toggleChannels();
+            break;
+        default:
+            return;
+    }
+    event.preventDefault();
+});
 
 // Pausar poll quando aba não está visível (MELHORIA RECOMENDADA)
 document.addEventListener('visibilitychange', () => {

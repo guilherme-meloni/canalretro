@@ -940,7 +940,6 @@ body {
 .sono-saved button:disabled { opacity: .55; }
 .icon-btn[hidden] { display: none; }
 
-.player:fullscreen { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
 html.android-pip .signal-frame,
 html.android-pip .player {
     width: 100%;
@@ -1276,7 +1275,16 @@ html.android-pip .app-bar { display: none; }
 
 .fullscreen-channels { display: none; }
 .player:fullscreen .fullscreen-channels { display: inline-flex; }
-.player:fullscreen .player__media { object-fit: cover; }
+.player:fullscreen {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+}
+.player:fullscreen .player__media { object-fit: contain; }
 .player__topbar { pointer-events: none; }
 .player__topbar-actions #btn-pip { color: var(--blue-b); border-color: rgba(131, 165, 152, .5); }
 
@@ -1345,3 +1353,35 @@ html.android-app .sheet {
 }
 .sono-screen { padding: 2px var(--space-4) 8px; }
 .sono-screen button { min-height: 40px; padding: 0 12px; font-size: .81rem; }
+
+
+.player__topbar {
+    opacity: 0;
+    transition: opacity .18s ease;
+}
+.player__topbar .icon-btn { pointer-events: none; }
+.player.is-hud-visible .player__topbar,
+.player__topbar:has(:focus-visible) { opacity: 1; }
+.player.is-hud-visible .player__topbar .icon-btn,
+.player__topbar:has(:focus-visible) .icon-btn { pointer-events: auto; }
+.player__countdown {
+    color: var(--fg2);
+    font-size: .74rem;
+    margin: 2px 0 0;
+}
+.player__countdown:empty { display: none; }
+.player__audio-status {
+    color: var(--yellow-b);
+    font-size: .76rem;
+}
+#btn-background-audio { margin-bottom: 10px; }
+#btn-background-audio[aria-pressed="true"] { color: var(--yellow-b); }
+.channel-shortcuts { margin-bottom: 10px; color: var(--fg2); font-size: .86rem; }
+.channel-shortcuts summary { cursor: pointer; padding: 8px 0; }
+.channel-shortcuts dl { margin: 0 0 8px; }
+.channel-shortcuts dl > div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.channel-shortcuts dd { margin: 0; }
+.channel-shortcuts kbd { padding: 1px 4px; border: 1px solid var(--ui-line); border-radius: 4px; }
+@media (max-width: 540px) {
+    .player__next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

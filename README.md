@@ -292,3 +292,11 @@ No Android, ative **Apagar tela ao terminar** no Modo Dormir e confirme
 a permissão do sistema para bloquear o aparelho. Com uma sessão do Modo
 Dormir ativa no player, o app bloqueia a tela quando a fila acaba. Toque
 na opção de novo para desativar a permissão.
+
+Para ouvir com o telefone bloqueado no Android, abra **Canais** durante a
+reprodução e ative **Áudio com tela desligada**. Use **Parar áudio** na
+notificação para encerrar a reprodução em segundo plano.
+
+No PC, use as setas laterais para trocar de canal e as verticais para ajustar
+o volume. `Shift+N` pula o item atual, `M` silencia, `F` alterna tela cheia,
+`P` abre o vídeo em janela quando disponível e `C` abre o seletor de canais.
