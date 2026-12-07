@@ -36,6 +36,8 @@ const nodes = {
     title: document.getElementById('info-title'),
     subtitle: document.getElementById('info-subtitle'),
     next: document.getElementById('info-next'),
+    nextGuide: document.getElementById('info-guide-next'),
+    startTime: document.getElementById('info-start-time'),
     countdown: document.getElementById('info-countdown'),
     audioStatus: document.getElementById('player-audio-status'),
     badge: document.getElementById('info-badge'),
@@ -66,6 +68,24 @@ function tap() {
 
 const playerFrame = document.getElementById('player-container');
 let nextProgramme = null;
+const programmeClock = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+function updateNextProgramme(upcoming) {
+    nextProgramme = upcoming && Number.isFinite(upcoming.em_segundos)
+        ? { at: performance.now() + upcoming.em_segundos * 1000 }
+        : null;
+    nodes.nextGuide.hidden = !nextProgramme || !upcoming.titulo;
+    nodes.next.textContent = upcoming?.titulo || '';
+    if (Number.isFinite(upcoming?.inicio)) {
+        const start = new Date(upcoming.inicio);
+        nodes.startTime.dateTime = start.toISOString();
+        nodes.startTime.textContent = programmeClock.format(start);
+    } else {
+        nodes.startTime.removeAttribute('datetime');
+        nodes.startTime.textContent = '';
+    }
+    updateCountdown();
+}
 let volumeWasSet = false;
 
 function updateCountdown() {
@@ -827,9 +847,7 @@ async function sync() {
 
         if (channel !== state.currentChannel) return;
         if (data.error) {
-            nextProgramme = null;
-            nodes.next.textContent = '';
-            updateCountdown();
+            updateNextProgramme(null);
             // Modo dormir terminando é sempre um erro "de verdade" (sem
             // continuação por design) — mostra na hora. Pros outros canais,
             // um único poll vazio pode só ser uma corrida momentânea logo
@@ -868,12 +886,7 @@ async function sync() {
         }
 
         syncErrorStreak = 0;
-        const upcoming = data.proximo_programa;
-        nextProgramme = upcoming && Number.isFinite(upcoming.em_segundos)
-            ? { at: performance.now() + upcoming.em_segundos * 1000 }
-            : null;
-        nodes.next.textContent = upcoming?.titulo ? `A seguir: ${upcoming.titulo}` : '';
-        updateCountdown();
+        updateNextProgramme(data.proximo_programa);
         if (!nodes.player.error) nodes.playerOffair.classList.remove('is-visible');
 
         const isTranscoded = data.caminho.includes('?t=');
@@ -996,9 +1009,7 @@ async function switchChannel(slug) {
         if (control.matches('button')) control.setAttribute('aria-pressed', String(active));
     }
     state.currentItemId = null;
-    nextProgramme = null;
-    nodes.next.textContent = '';
-    updateCountdown();
+    updateNextProgramme(null);
 
     if (slug !== 'dormir') {
         try {

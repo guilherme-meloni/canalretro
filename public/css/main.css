@@ -1385,3 +1385,29 @@ html.android-app .sheet {
 @media (max-width: 540px) {
     .player__next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+.player__guide-label {
+    width: fit-content;
+    color: var(--yellow-b);
+    font: 700 .66rem/1.1 var(--font-body);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+}
+.player__guide-next { margin-top: 6px; padding-right: 96px; }
+#btn-skip { width: 86px; justify-content: center; padding-inline: 8px; }
+html.android-app #btn-skip { right: max(14px, calc(var(--camera-right, 0px) + 12px)); }
+.player__guide-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
+.player__guide-meta time { color: var(--fg); font-size: .84rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.player__guide-meta time:empty { display: none; }
+.player__guide-meta .player__countdown { margin: 0; font-variant-numeric: tabular-nums; }
+.player__guide-next .player__next {
+    margin: 2px 0 0;
+    color: var(--fg);
+    font: 600 .85rem/1.2 var(--font-body);
+    opacity: 1;
+    text-transform: none;
+    letter-spacing: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

@@ -68,13 +68,20 @@
 
                 <!-- Overlay do player (HUD dinâmico) -->
                 <div id="info-overlay" class="player__overlay is-visible">
+                    <span class="player__guide-label">Agora</span>
                     <div class="player__overlay-header">
                         <h2 id="info-title">Carregando…</h2>
                         <span class="player__badge" id="info-badge"></span>
                     </div>
                     <p id="info-subtitle"></p>
-                    <p id="info-next" class="player__next"></p>
-                    <p id="info-countdown" class="player__countdown"></p>
+                    <div class="player__guide-next" id="info-guide-next" hidden>
+                        <div class="player__guide-meta">
+                            <span class="player__guide-label">Daqui a pouco</span>
+                            <time id="info-start-time"></time>
+                            <span id="info-countdown" class="player__countdown"></span>
+                        </div>
+                        <p id="info-next" class="player__next"></p>
+                    </div>
                     <span id="player-audio-status" class="player__audio-status" role="status" hidden></span>
                     <button id="btn-skip" class="player__skip-btn" aria-label="Pular para o próximo episódio">
                         <span>Pular</span>

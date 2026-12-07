@@ -65,6 +65,7 @@ function nextProgram(item: { tipo: string; media_id: number | null; start_time: 
     const media = db.prepare(`SELECT titulo FROM ${table} WHERE id = ?`).get(item.media_id) as { titulo: string } | undefined;
     return {
         titulo: media?.titulo || (item.tipo === 'filme' ? 'Filme' : 'Episódio'),
+        inicio: item.start_time,
         em_segundos: Math.max(0, (item.start_time - now) / 1000)
     };
 }
@@ -166,7 +167,7 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
             progress: `ep ${currentProgress} de ${totalEpisodes.count}`
         },
         proximo,
-        proximo_programa: proximo ? { titulo: proximo.titulo, em_segundos: (channel.end_time - now) / 1000 } : null
+        proximo_programa: proximo ? { titulo: proximo.titulo, inicio: channel.end_time, em_segundos: (channel.end_time - now) / 1000 } : null
     };
 });
 
