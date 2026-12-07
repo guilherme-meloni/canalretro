@@ -100,10 +100,6 @@
         <section class="watch-guide" aria-label="Programação">
             <div><span>Agora</span><strong id="watch-now">Carregando…</strong></div>
             <div id="watch-next" hidden><span>Daqui a pouco <time id="watch-clock"></time></span><strong id="watch-upcoming"></strong></div>
-            <div class="watch-guide__actions">
-                <button id="watch-browse" class="app-bar__button" type="button" aria-expanded="false" aria-controls="hub-overlay">Grade de canais</button>
-                <button id="watch-sleep" class="app-bar__button" type="button">Modo Dormir</button>
-            </div>
         </section>
 
         <!-- DIAL SINTONIZADOR — elemento-assinatura: carrossel horizontal de canais,
@@ -120,6 +116,7 @@
         <div id="hub-overlay" class="hub">
             <div class="hub__header">
                 <h1 class="hub__title">Canais</h1>
+                <button id="watch-sleep" class="app-bar__button" type="button" aria-haspopup="dialog">Modo Dormir</button>
             </div>
             <div class="hub-grid" id="hub-grid">
                 <!-- Injetado via JS -->

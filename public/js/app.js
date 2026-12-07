@@ -352,6 +352,7 @@ function renderSonoCard() {
     action.onclick = () => window.toggleSonoPicker(true);
     card.append(title, action);
     if (podeRetomarSono) {
+        card.classList.add('has-resume');
         const resume = document.createElement('button');
         resume.type = 'button';
         resume.className = 'sono-hub-card__resume';
@@ -1074,10 +1075,6 @@ const remote = installRemote({
     }
 });
 
-document.getElementById('watch-browse').onclick = event => {
-    const open = nodes.hubGrid.parentElement.classList.toggle('is-browsing');
-    event.currentTarget.setAttribute('aria-expanded', String(open));
-};
 document.getElementById('watch-sleep').onclick = () => window.toggleSonoPicker(true);
 
 /* --- INIT --- */
