@@ -1,5 +1,19 @@
 # Continuidade CanalRetro v6
 
+## RETOMADA FASE 5.5 — validação local 2026-12-21
+
+### Atualização pós-instalação de dependências (posterior às notas abaixo)
+
+O usuário instalou `at-spi2-core`; Chromium e Firefox iniciam corretamente com Playwright em `/tmp/canalretro-browser-test/browsers`, sem dependências compartilhadas ausentes. `npm run dev:status` confirma o DEV ativo em PID 188414, bind `100.89.81.37:3001` e DB `.dev-v6`; não foi reiniciado. A primeira rodada browser descobriu e corrigiu duas regressões no lote de classificação (IDs texto na leitura agrupada e ação Concluir não fechava o modal). O teste de serviço agora verifica a presença efetiva de Comédia nos 36 episódios sintéticos. O Playwright completo ainda está em andamento; veja o estado atualizado em `FASE-5.5.md` antes de declarar a fase pronta.
+
+O DB real foi consultado em modo somente leitura e mantém exatamente 36 associações diretas de Comédia. Nenhum teste de escrita foi executado nele. O DB sintético, usuário e sessão Playwright ficam exclusivamente sob `/tmp`.
+
+Este registro é mais recente que o estado abaixo. A auditoria de código confirmou as entregas já implementadas descritas em `FASE-5.5.md`; não foi necessário reescrever componentes. O estado Git preserva 20 arquivos modificados e dois novos, sem staged/commit. `npm run build:dev` passou, `npm test` passou em 13/13 arquivos e `git diff --check`/`git diff --cached --check` passaram.
+
+A rodada Playwright da Fase 5.5 não pôde iniciar: Chromium e Firefox estão instalados em `/tmp/canalretro-browser-test/browsers`, mas Chromium termina por falta de `libatk-1.0.so.0`, inclusive fora do sandbox. Portanto os fluxos visuais/interativos e screenshots Fase 5.5 continuam pendentes. Capturas anteriores da Fase 5 não comprovam essa rodada. O roteiro temporário está em `/tmp/canalretro-studio-repro/fase55-functional.cjs`.
+
+O DEV foi iniciado com `npm run dev:isolated`; status observado: PID 188414, bind Tailscale `100.89.81.37:3001`, DB/config isolados em `.dev-v6`. Não fazer commit antes da aprovação visual, não iniciar Fase 6 e não usar o DB experimental para testes destrutivos. Ver pendências detalhadas em `FASE-5.5.md`.
+
 ## ESTADO ATUAL — 2026-12-21 — Fase 5 implementada, validação final
 
 Esta seção prevalece sobre os registros abaixo. A Fase 4 foi commitada localmente em `a522480`. Branch `Frajo`; sem commit/push da Fase 5 e sem avanço para a Fase 6. Produção permanece separada em `TV-prod` e não foi tocada. O usuário confirmou que acessa o Studio pelo Tailscale e que a interface abre; não investigar o HTTP 000 do sandbox nem mexer em rede.

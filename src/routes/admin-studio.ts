@@ -4,12 +4,16 @@ import { z } from 'zod';
 import { CanalConfig } from '../types';
 import { getManagedScan } from '../services/scanner';
 import { EpisodeReviewService } from '../services/episode-review';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 type Options = { db: Database.Database; getConfig: () => CanalConfig; saveConfig: (next: CanalConfig) => void };
 const paging = z.object({ limit: z.coerce.number().int().min(1).max(100).default(40), offset: z.coerce.number().int().min(0).max(1000000).default(0) });
 
 export function adminStudioRoutes(options: Options): FastifyPluginAsync {
     return async function studioRoutes(app) {
+        const bumperReferences = new Map<string, { folder: string; relative: string }>();
         const auth = (request: any, reply: any) => {
             if (!request.session?.authenticated) { reply.code(401).send({ error: 'Sessão administrativa necessária' }); return false; }
             return true;
@@ -22,6 +26,66 @@ export function adminStudioRoutes(options: Options): FastifyPluginAsync {
         app.get('/api/admin/config', async (request, reply) => {
             if (!auth(request, reply)) return;
             return configWithoutSecret(options.getConfig());
+        });
+        // Navegador de mídia limitado às raízes bumper já configuradas. O cliente
+        // recebe referências opacas e nunca fornece um caminho absoluto ao servidor.
+        app.get('/api/admin/bumpers/folders', async (request, reply) => {
+            if (!auth(request, reply)) return;
+            const configured = Object.entries(options.getConfig().bumpers || {}).map(([key, value]) => ({ key, name: key === 'manha' ? 'Manhã' : key[0].toUpperCase() + key.slice(1), root: path.resolve(value.pasta) }));
+            const folders = [];
+            for (const item of configured) {
+                try {
+                    const realRoot = await fs.promises.realpath(item.root);
+                    const stat = await fs.promises.lstat(item.root);
+                    if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+                    const entries = await fs.promises.readdir(realRoot, { withFileTypes: true });
+                    const videos = entries.filter(entry => entry.isFile() && /\.(mp4|m4v|webm|mkv|avi|mov)$/i.test(entry.name));
+                    const subfolders = entries.filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && !['backup','.trash-1000'].includes(entry.name.toLocaleLowerCase('en')));
+                    folders.push({ key: item.key, name: item.name, relativePath: path.basename(item.root), videos: videos.length, subfolders: subfolders.length, available: true });
+                } catch { folders.push({ key: item.key, name: item.name, relativePath: path.basename(item.root), videos: 0, subfolders: 0, available: false }); }
+            }
+            return { folders };
+        });
+        app.get('/api/admin/bumpers/files', async (request, reply) => {
+            if (!auth(request, reply)) return;
+            const query = request.query as { folder?: string; relative?: string; q?: string };
+            const configured = options.getConfig().bumpers || {};
+            if (!query.folder || !Object.prototype.hasOwnProperty.call(configured, query.folder)) return reply.code(400).send({ error: 'Pasta de bumpers inválida' });
+            const root = path.resolve(configured[query.folder].pasta), relative = query.relative || '';
+            if (path.isAbsolute(relative) || relative.split(/[\\/]/).some(part => part === '..' || part.startsWith('.'))) return reply.code(400).send({ error: 'Subpasta inválida' });
+            const target = path.resolve(root, relative);
+            if (target !== root && !target.startsWith(root + path.sep)) return reply.code(400).send({ error: 'Subpasta fora da biblioteca autorizada' });
+            try {
+                const realRoot = await fs.promises.realpath(root), realTarget = await fs.promises.realpath(target), stat = await fs.promises.lstat(target);
+                if (stat.isSymbolicLink() || (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep))) return reply.code(403).send({ error: 'Links simbólicos não são navegáveis' });
+                if (!stat.isDirectory()) return reply.code(400).send({ error: 'O destino não é uma pasta' });
+                const entries = await fs.promises.readdir(realTarget, { withFileTypes: true }), q = String(query.q || '').trim().toLocaleLowerCase('pt-BR');
+                const folders = entries.filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && !['backup','.trash-1000'].includes(entry.name.toLocaleLowerCase('en'))).map(entry => ({ name: entry.name, relative: path.posix.join(relative.replaceAll(path.sep,'/'), entry.name) }));
+                const files = [];
+                for (const entry of entries) {
+                    if (!entry.isFile() || !/\.(mp4|m4v|webm|mkv|avi|mov)$/i.test(entry.name) || (q && !entry.name.toLocaleLowerCase('pt-BR').includes(q))) continue;
+                    const filePath = path.join(realTarget, entry.name), fileStat = await fs.promises.stat(filePath), rel = path.posix.join(relative.replaceAll(path.sep,'/'), entry.name), id = createHash('sha256').update(`${query.folder}\0${rel}`).digest('base64url').slice(0,24);
+                    bumperReferences.set(id, { folder: query.folder, relative: rel });
+                    const catalog = options.db.prepare('SELECT id,duracao_segundos FROM bumpers WHERE caminho_arquivo=?').get(filePath) as any;
+                    files.push({ id, name: entry.name, relative: rel, size: fileStat.size, duration: catalog?.duracao_segundos ?? null, catalogId: catalog?.id ?? null, format: path.extname(entry.name).slice(1).toUpperCase(), previewable: /\.(mp4|m4v|webm)$/i.test(entry.name), url: `/api/admin/bumpers/video/${id}` });
+                }
+                return { folder: query.folder, relative, folders, files: files.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')) };
+            } catch { return reply.code(404).send({ error: 'Pasta indisponível ou não encontrada' }); }
+        });
+        app.get('/api/admin/bumpers/video/:id', async (request, reply) => {
+            if (!auth(request, reply)) return;
+            try {
+                const reference = bumperReferences.get(String((request.params as any).id));
+                if (!reference) return reply.code(404).send({ error: 'Referência de mídia expirada; atualize a pasta e tente novamente' });
+                const { folder, relative } = reference, configured = options.getConfig().bumpers || {};
+                if (!folder || relative === undefined || !Object.prototype.hasOwnProperty.call(configured, folder) || path.isAbsolute(relative) || relative.split(/[\\/]/).some(part => part === '..' || part.startsWith('.'))) return reply.code(400).send({ error: 'Referência de mídia inválida' });
+                const root = path.resolve(configured[folder].pasta), file = path.resolve(root, relative), realRoot = await fs.promises.realpath(root), realFile = await fs.promises.realpath(file), stat = await fs.promises.lstat(file);
+                if (!stat.isFile() || stat.isSymbolicLink() || (realFile !== realRoot && !realFile.startsWith(realRoot + path.sep))) return reply.code(403).send({ error: 'Arquivo fora da biblioteca autorizada' });
+                const mime: Record<string,string> = { '.mp4':'video/mp4','.m4v':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.mkv':'video/x-matroska','.avi':'video/x-msvideo' }, range = request.headers.range;
+                reply.header('Accept-Ranges','bytes').header('Content-Type',mime[path.extname(file).toLowerCase()]||'application/octet-stream').header('Cache-Control','private, max-age=60');
+                if (range) { const match = /^bytes=(\d*)-(\d*)$/.exec(range); if (!match) return reply.code(416).send(); const start = match[1] ? Number(match[1]) : 0, end = match[2] ? Math.min(Number(match[2]),stat.size-1) : stat.size-1; if (start > end || start >= stat.size) return reply.code(416).send(); reply.code(206).header('Content-Range',`bytes ${start}-${end}/${stat.size}`).header('Content-Length',String(end-start+1)); return reply.send(fs.createReadStream(file,{start,end})); }
+                reply.header('Content-Length',String(stat.size)); return reply.send(fs.createReadStream(file));
+            } catch { return reply.code(404).send({ error: 'Arquivo indisponível' }); }
         });
         app.patch('/api/admin/config', async (request, reply) => {
             if (!auth(request, reply)) return;
@@ -66,8 +130,9 @@ export function adminStudioRoutes(options: Options): FastifyPluginAsync {
             const rows = terms.slice(query.data.offset, query.data.offset + query.data.limit).map(([slug, series]) => {
                 const count = options.db.prepare('SELECT COUNT(*) AS total, COUNT(DISTINCT temporada) AS seasons FROM media WHERE slug_serie=?').get(slug) as any;
                 const review = options.db.prepare(`SELECT status,COUNT(*) AS total FROM episode_match_candidates c JOIN media m ON m.id=c.media_id WHERE m.slug_serie=? GROUP BY status`).all(slug) as any[];
-                const linked = options.db.prepare('SELECT tmdb_series_id,series_name,original_name FROM tmdb_series_links WHERE slug_serie=?').get(slug) as any;
-                return { slug, name: series.nome, poster: `/poster/${encodeURIComponent(slug)}`, total: count.total, seasons: count.seasons, tmdb: linked || null,
+                const linked = options.db.prepare('SELECT tmdb_series_id,series_name,original_name,language FROM tmdb_series_links WHERE slug_serie=?').get(slug) as any;
+                let details:any=null;if(linked){const cached=options.db.prepare('SELECT response_json FROM tmdb_cache WHERE cache_key=?').get(`/tv/${linked.tmdb_series_id}?language=${encodeURIComponent(linked.language||'pt-BR')}`) as any;try{details=cached?JSON.parse(cached.response_json):null;}catch{details=null;}}
+                return { slug, name: series.nome, poster: `/poster/${encodeURIComponent(slug)}`, poster_path:details?.poster_path||null, backdrop_path:details?.backdrop_path||null, year:details?.first_air_date?.slice?.(0,4)||null, total: count.total, seasons: count.seasons, tmdb: linked ? {tmdb_series_id:linked.tmdb_series_id,series_name:linked.series_name,original_name:linked.original_name} : null,
                     review: Object.fromEntries(review.map(item => [item.status, item.total])) };
             });
             return { series: rows, total, limit: query.data.limit, offset: query.data.offset };

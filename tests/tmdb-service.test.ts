@@ -7,6 +7,8 @@ import path from 'node:path';
 import { applyMigrations } from '../src/db/migrations';
 import { EpisodeMatcher, normalizeTitle, TmdbService } from '../src/services/tmdb-service';
 import { EpisodeReviewService } from '../src/services/episode-review';
+import Fastify from 'fastify';
+import { adminTmdbRoutes } from '../src/routes/admin-tmdb';
 
 async function fixtureDb(){
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'canalretro-tmdb-'));const dbPath=path.join(dir,'test.db');const db=new Database(dbPath);
@@ -121,4 +123,14 @@ test('custom order, mass offsets and season edits can be undone without removing
         assert.equal((db.prepare('SELECT episodio FROM media WHERE id=1').get() as any).episodio,0);
         assert.equal((db.prepare('SELECT COUNT(*) n FROM episode_metadata_history WHERE undone_at IS NOT NULL').get() as any).n,2);
     }finally{fixture.close();}
+});
+
+test('TMDB match listing reports totals and manual mapping/value locks for UI eligibility',async()=>{
+    const fixture=await fixtureDb(),db=fixture.db;
+    db.prepare("INSERT INTO tmdb_series_links(slug_serie,tmdb_series_id,series_name,default_order_name,linked_at,updated_at) VALUES('show',100,'Show','season',1,1)").run();
+    db.prepare("INSERT INTO tmdb_episode_catalog(id,tmdb_series_id,season_number,episode_number,name,updated_at) VALUES(1001,100,1,1,'Catalog title',1)").run();
+    db.prepare("INSERT INTO media(id,slug_serie,temporada,episodio,titulo,caminho_arquivo) VALUES(1,'show',1,1,'Local title','/media/Show S01E01.mkv'),(2,'show',1,2,'Unknown','/media/Show S01E02.mkv')").run();
+    const review=new EpisodeReviewService(db),candidates=review.preview('show');review.lockField(1,'mapping');review.lockField(2,'title');
+    const tmdb=new TmdbService(db,null,async()=>{throw new Error('offline');}),app=Fastify();app.decorateRequest('session',null);app.addHook('onRequest',async request=>{(request as any).session={authenticated:true};});app.register(adminTmdbRoutes({db,series:{show:{slug:'show',nome:'Show',pasta:'/tmp/show',faixas:[]}},tmdb}));
+    try{const response=await app.inject({url:'/api/admin/tmdb/matches?slug=show&limit=1&offset=0'});assert.equal(response.statusCode,200);assert.equal(response.json().total,candidates.length);assert.equal(response.json().matches.length,1);const all=await app.inject({url:'/api/admin/tmdb/matches?slug=show&limit=40'}),rows=all.json().matches;assert.equal(rows.find((row:any)=>row.media_id===1).mapping_locked,1);assert.equal(rows.find((row:any)=>row.media_id===2).value_locked,1);}finally{await app.close();fixture.close();}
 });

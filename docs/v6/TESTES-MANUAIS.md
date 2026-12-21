@@ -1,5 +1,13 @@
 # CanalRetro Studio — roteiro de validação manual
 
+## Fase 5.5 — interface de classificação
+
+- Em banco sintético, abrir os 36 episódios da série de teste, selecionar entre páginas, adicionar uma categoria pela prévia, recarregar e conferir chips/contagens.
+- Remover uma categoria individual, remover cinco em lote, desfazer e confirmar contagem no banco e em Organização. Testar herança da série, exceção individual, restauração e locks.
+- Em Organização, abrir contagens diretas e efetivas, combinar filtros e remover associações sem excluir a categoria global.
+- Conferir fechar/Escape, foco, rolagem interna e rodapé dos modais; verificar que os campos protegidos de metadados estão próximos dos rótulos e o caminho físico permanece somente leitura.
+- Validar Chromium e Firefox em 1366×768, 1920×1080, 2560×1080 e 390×844. Capturas automatizadas específicas da Fase 5.5 ficam em `/tmp/canalretro-studio-repro/fase55-*.png`.
+
 ## Fase 5 — organização e classificação
 
 1. Acesse `Organização` e confira as dimensões iniciais; pesquise por gênero, atmosfera e sinônimo. Crie e edite categoria, cor e pai; tente fazer ciclo e duplicar sinônimo na mesma dimensão.
@@ -68,6 +76,10 @@ Em 2026-12-21, Playwright temporário com Chromium e Firefox executou login inco
 A validação automatizada confirma o shell e o fallback de erro. Ainda cabe ao usuário conferir no Firefox real pelo Tailscale os recursos audiovisuais/player, o stream e fluxos administrativos com escrita no DB experimental.
 
 ## Registro visual Fase 5
+
+## Retomada Fase 5.5 — 2026-12-21
+
+Build v6 passou; suíte passou em 13/13 arquivos; diff checks passaram. A validação Playwright Fase 5.5 ficou bloqueada antes de abrir o navegador: a instalação temporária está presente, mas Chromium requer `libatk-1.0.so.0`, ausente no host, inclusive em execução fora do sandbox. Não foram criadas capturas da Fase 5.5 nesta rodada. As capturas Fase 5 abaixo são históricas e não substituem a validação nova. Roteiro temporário: `/tmp/canalretro-studio-repro/fase55-functional.cjs`.
 
 Em 2026-12-21, Chromium e Firefox passaram nas quatro resoluções para Organização, abas e Classificação da série. A biblioteca com filtro não classificado, criação/seleção/exclusão de favorito foi testada em Chromium a 1366×768 e 390×844, sem overflow; retornou uma série no DB sintético. Acesso Tailscale foi confirmado pessoalmente pelo usuário.
 

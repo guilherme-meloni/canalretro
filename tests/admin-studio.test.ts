@@ -11,6 +11,7 @@ import { adminCategorizationRoutes } from '../src/routes/admin-categorization';
 
 async function fixture(authenticated=true){
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'canalretro-studio-')),dbPath=path.join(dir,'test.db'),db=new Database(dbPath);
+    const bumperRoot=path.join(dir,'authorized-bumpers','manha');fs.mkdirSync(bumperRoot,{recursive:true});fs.writeFileSync(path.join(bumperRoot,'A very long Portuguese bumper filename that exceeds the default path parameter length.mp4'),Buffer.from('synthetic-video-sample'));
     db.exec(`CREATE TABLE media(id INTEGER PRIMARY KEY,slug_serie TEXT NOT NULL,temporada INTEGER,episodio INTEGER,titulo TEXT NOT NULL,sinopse TEXT,caminho_arquivo TEXT NOT NULL,duracao_segundos REAL,thumb_path TEXT,faixas_permitidas TEXT,ultima_exibicao INTEGER DEFAULT 0,total_exibicoes INTEGER DEFAULT 0);
       CREATE TABLE filmes(id INTEGER PRIMARY KEY,titulo TEXT,sinopse TEXT,caminho_arquivo TEXT UNIQUE,thumb_path TEXT,duracao_segundos INTEGER,faixas_permitidas TEXT);
       CREATE TABLE bumpers(id INTEGER PRIMARY KEY,slug TEXT,caminho_arquivo TEXT,duracao_segundos INTEGER,faixas_permitidas TEXT);
@@ -18,7 +19,7 @@ async function fixture(authenticated=true){
       CREATE TABLE schedule(id INTEGER PRIMARY KEY,canal TEXT NOT NULL,start_time INTEGER NOT NULL,end_time INTEGER NOT NULL,status TEXT NOT NULL);
       INSERT INTO media(id,slug_serie,temporada,episodio,titulo,sinopse,caminho_arquivo,duracao_segundos) VALUES(1,'show',1,1,'Old title','old summary','/media/Show S01E01.mkv',1320),(2,'show',1,2,'Second','', '/media/Show S01E02.mkv',1320);`);
     await applyMigrations(db,dbPath);
-    const config:any={faixas:{noite:{inicio:'18:00',fim:'00:00'}},series:{show:{slug:'show',nome:'Show',pasta:'/nas/midia/show',faixas:[]}},filmes:{pasta:'/nas/midia/filmes',faixas:[]},bumpers:{},chamadas_path:'/nas/midia/chamadas',admin_password_hash:'private-hash',unknown_option:{preserved:true}};
+    const config:any={faixas:{noite:{inicio:'18:00',fim:'00:00'}},series:{show:{slug:'show',nome:'Show',pasta:'/nas/midia/show',faixas:[]}},filmes:{pasta:'/nas/midia/filmes',faixas:[]},bumpers:{manha:{pasta:bumperRoot,faixas:[]}},chamadas_path:'/nas/midia/chamadas',admin_password_hash:'private-hash',unknown_option:{preserved:true}};
     const app=Fastify();app.decorateRequest('session',null);app.addHook('onRequest',async request=>{(request as any).session={authenticated};});app.register(adminStudioRoutes({db,getConfig:()=>config,saveConfig:next=>Object.assign(config,next)}));app.register(adminCategorizationRoutes({db,series:config.series}));await app.ready();
     return{app,db,config,close:async()=>{await app.close();db.close();fs.rmSync(dir,{recursive:true,force:true});}};
 }
@@ -53,5 +54,15 @@ test('settings reject the protected hash and preserve unknown fields on partial 
     const f=await fixture();try{
         assert.equal((await f.app.inject({method:'PATCH',url:'/api/admin/config',payload:{admin_password_hash:'leak'}})).statusCode,400);
         const result=await f.app.inject({method:'PATCH',url:'/api/admin/config',payload:{faixas:{noite:{inicio:'19:00',fim:'01:00'}}}});assert.equal(result.statusCode,200);assert.deepEqual(f.config.unknown_option,{preserved:true});assert.equal(result.json().config.faixas.noite.inicio,'19:00');
+    }finally{await f.close();}
+});
+
+test('remote bumper library stays inside configured roots and serves byte ranges',async()=>{
+    const f=await fixture();try{
+        const folders=await f.app.inject({url:'/api/admin/bumpers/folders'});assert.equal(folders.statusCode,200);assert.equal(folders.json().folders[0].name,'Manhã');
+        const listing=await f.app.inject({url:'/api/admin/bumpers/files?folder=manha'});assert.equal(listing.statusCode,200);assert.equal(listing.json().files.length,1);const file=listing.json().files[0];assert.match(file.name,/long Portuguese bumper filename/);assert.equal(file.previewable,true);assert.ok(file.url.length<100);
+        const ranged=await f.app.inject({url:file.url,headers:{range:'bytes=0-7'}});assert.equal(ranged.statusCode,206);assert.equal(ranged.headers['content-range'],'bytes 0-7/22');assert.equal(ranged.rawPayload.length,8);
+        assert.equal((await f.app.inject({url:'/api/admin/bumpers/files?folder=manha&relative=../'})).statusCode,400);
+        assert.equal((await f.app.inject({url:'/api/admin/bumpers/files?folder=../../etc'})).statusCode,400);
     }finally{await f.close();}
 });

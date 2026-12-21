@@ -120,7 +120,7 @@ server.get('/api/now', async (request, reply) => {
     let episodio = null;
 
     if (mediaInfo) {
-        serie = config.series[mediaInfo.slug_serie] || { nome: mediaInfo.slug_serie };
+        serie = { ...(config.series[mediaInfo.slug_serie] || { nome: mediaInfo.slug_serie }), thumb: `/poster/${encodeURIComponent(mediaInfo.slug_serie)}` };
         episodio = {
             temporada: mediaInfo.temporada,
             numero: mediaInfo.episodio,
@@ -140,6 +140,7 @@ server.get('/api/now', async (request, reply) => {
         seek_segundos: seek,
         duracao_restante: (current.end_time - now) / 1000,
         serie,
+        poster: serie?.thumb || null,
         episodio,
         proximo: next ? { tipo: next.tipo, nome: next.tipo === 'episodio_parte' ? 'Episódio' : next.tipo } : null,
         proximo_programa: nextProgram(nextEpisode, now),

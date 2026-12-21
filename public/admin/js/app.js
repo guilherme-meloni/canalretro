@@ -4,9 +4,11 @@ import { installShortcuts } from './shortcuts.js';
 import { route } from './router.js';
 import { state } from './state.js';
 
+function applyVisualPreferences(){document.documentElement.dataset.density=state.preferences.density||'normal';document.documentElement.dataset.fontSize=state.preferences.fontSize||'normal';}
+
 let activated = false;
 function activate() {
-  if (activated) return; activated = true;
+  if (activated) return; activated = true; applyVisualPreferences();
   installShortcuts(); document.querySelector('#logout').addEventListener('click', async () => { try { await post('/api/admin/logout'); } finally { authView(false); } });
   document.addEventListener('click', event => { if (event.target.closest('[data-dialog-close]')) document.querySelector('#dlg').close(); if (event.target.closest('[data-retry]')) route(); });
   const clock = document.querySelector('#clock'), tick = () => clock.textContent = new Date().toLocaleTimeString('pt-BR'); tick(); setInterval(tick,1000);
@@ -25,6 +27,7 @@ function authView(needsSetup) {
   });
 }
 async function boot() {
+  applyVisualPreferences();
   try { const setup = await get('/api/admin/check-setup'); if (setup.needsSetup) { authView(true); return; }
     try { await get('/api/admin/status'); } catch (error) { if (error.status === 401) { authView(false); return; } throw error; }
     document.querySelector('#auth').hidden = true; document.querySelector('#app').hidden = false;
