@@ -20,6 +20,7 @@ import { openRemoteAudio, remoteRoutes } from './services/remote';
 import { stationAdminRoutes } from './routes/admin-stations';
 import { MultiStationScheduler } from './services/multi-station-scheduler';
 import { adminTmdbRoutes } from './routes/admin-tmdb';
+import { adminStudioRoutes } from './routes/admin-studio';
 
 const configPath = process.env.CANALRETRO_CONFIG_PATH || path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
@@ -616,7 +617,8 @@ server.get('/api/admin/check-setup', async () => {
 
 // Admin Setup / Login
 server.post('/admin/setup', async (request, reply) => {
-    const { password } = request.body as any;
+    const password = (request.body as any)?.password;
+    if (typeof password !== 'string' || password.length < 8 || password.length > 256) return reply.status(400).send({ error: 'A senha deve ter entre 8 e 256 caracteres' });
     if (config.admin_password_hash) return reply.status(403).send('Forbidden');
     
     const { hash } = await import('bcrypt');
@@ -627,7 +629,8 @@ server.post('/admin/setup', async (request, reply) => {
 });
 
 server.post('/api/admin/login', async (request, reply) => {
-    const { password } = request.body as any;
+    const password = (request.body as any)?.password;
+    if (typeof password !== 'string' || password.length > 256) return reply.status(400).send({ error: 'Senha inválida' });
     const { compare } = await import('bcrypt');
     
     if (await compare(password, config.admin_password_hash)) {
@@ -637,6 +640,11 @@ server.post('/api/admin/login', async (request, reply) => {
     return reply.status(401).send({ error: 'Invalid password' });
 });
 
+server.post('/api/admin/logout', async (request, reply) => {
+    await new Promise<void>((resolve, reject) => (request.session as any).destroy((error: Error | null) => error ? reject(error) : resolve()));
+    return { success: true };
+});
+
 server.get('/api/admin/status', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
     
@@ -644,15 +652,20 @@ server.get('/api/admin/status', async (request, reply) => {
     const playing = db.prepare("SELECT * FROM schedule WHERE status = 'playing'").get() as any;
     const queued = db.prepare("SELECT * FROM schedule WHERE status = 'queued' ORDER BY start_time ASC LIMIT 8").all();
     
+    const { admin_password_hash: _adminPasswordHash, ...safeConfig } = config;
     return {
         playing,
         queued,
-        config
+        config: safeConfig
     };
 });
 
 server.register(stationAdminRoutes(db));
 server.register(adminTmdbRoutes({ db, series: config.series }));
+server.register(adminStudioRoutes({ db, getConfig: () => config, saveConfig: next => {
+    config = next;
+    fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
+} }));
 
 server.post('/api/admin/rescan', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
@@ -688,10 +701,15 @@ server.post('/api/admin/scanner/:action', async (request, reply) => {
 
 server.post('/api/admin/config', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
-    const newConfig = request.body as CanalConfig;
-    config = { ...config, ...newConfig };
+    const newConfig = request.body as Partial<CanalConfig>;
+    if (!newConfig || typeof newConfig !== 'object' || Array.isArray(newConfig)) return reply.status(400).send({ error: 'Invalid configuration' });
+    if (Object.hasOwn(newConfig, 'admin_password_hash')) return reply.status(400).send({ error: 'Protected field' });
+    const nextConfig = { ...config, ...newConfig } as CanalConfig;
+    if (!nextConfig.faixas || typeof nextConfig.faixas !== 'object' || !nextConfig.series || typeof nextConfig.series !== 'object') return reply.status(400).send({ error: 'Invalid configuration structure' });
+    config = nextConfig;
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-    return { success: true };
+    const { admin_password_hash: _secret, ...safeConfig } = config;
+    return { success: true, config: safeConfig };
 });
 
 server.post('/api/skip', async (request, reply) => {
@@ -850,8 +868,9 @@ const start = async () => {
 
         // Inicia o servidor Fastify.
         const port = Number(process.env.CANALRETRO_PORT || 3000);
-        await server.listen({ port, host: process.env.CANALRETRO_HOST || '0.0.0.0' });
-        console.log(`Server listening on http://localhost:${port}`);
+        const host = process.env.CANALRETRO_HOST || '0.0.0.0';
+        await server.listen({ port, host });
+        console.log(`Server listening on http://${host}:${port}`);
         
         // Primeira varredura de mídia ao iniciar para popular o banco de dados.
         await scanMedia(config);

@@ -1,0 +1,2 @@
+import { empty } from '../components.js';
+export function render(){document.querySelector('#main').innerHTML=`<h1>Revisões de IA</h1><section><div class="banner" style="--c:var(--pur)"><h1>Integração Gemini ainda não disponível</h1><p>Nenhuma análise ou sugestão fictícia está sendo exibida.</p></div>${empty('A Fase 6 adicionará fila, sugestões, revisão e histórico da inteligência artificial. As tarefas administrativas disponíveis hoje podem ser revisadas em Correspondência.') }<a href="#correspondencia"><button class="pri">Abrir correspondência TMDB</button></a></section>`;}

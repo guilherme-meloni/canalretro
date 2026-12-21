@@ -46,6 +46,22 @@ Fase 1 concluída em código; migrations foram exercitadas somente em bancos tem
 - [x] Aprovação explícita, rejeição, correção manual, associações múltiplas, offsets, temporada, ordem, locks e histórico/desfazer.
 - [x] CLI e API admin autenticada, sem UI (Fase 4), sem Gemini e sem escrita de títulos pela prévia.
 - [x] Fixtures/mocks cobrem API e revisão; presença da credencial confirmada sem exibir valor.
-- [ ] Catálogo real/preview de sete séries: bloqueado por falha de rede para `api.themoviedb.org`; nenhum ID TMDB ou título remoto aplicado.
+- [x] Integração real de Futurama confirmada pelo usuário e em leitura readonly do DB dev: TMDB 615, 12 temporadas, 170 episódios; prévia informada 2 suggested/58 ambiguous/11 no_match para 71 arquivos, sem aplicar título.
+- [ ] Associar e revisar as demais seis séries com aprovação de seus IDs.
+- [ ] Importar/comparar ordens de produção e exibição do TMDB; atualmente só há suporte a ordem customizada manual.
 
-Estado Fase 3: implementação local concluída e testada com dados sintéticos; validação do catálogo real pendente. Não avançar para Fase 4 até resolver a validação remota.
+Estado Fase 3: implementação local validada por fixtures, além da integração real informada para Futurama. O registro antigo de falha de rede descreve o executor durante a primeira validação e está superado para Futurama; não é evidência de que as seis outras séries estejam ligadas.
+
+## Fase 4 — CanalRetro Studio (implementada, sem commit)
+- [x] Auditoria do protótipo e mapa de telas/endpoints em `ADMIN.md`.
+- [x] Extrair HTML/CSS/JS do protótipo para `public/admin/`, preservar identidade e organizar módulos sem framework.
+- [x] Cliente central de API, autenticação/login/setup/logout e navegação/atalhos.
+- [x] Integrar início, transmissão, biblioteca paginada, série/episódios, correspondência TMDB, scanner, grade/blocos, configurações.
+- [x] Preservar editor local de bumpers como prévia experimental sem upload/salvamento; revisões Gemini permanecem vazias até Fase 6.
+- [x] Adicionar rotas mínimas para logout, resumo, biblioteca/episódios, locks, configuração sanitizada e grade; API de edição usa revisão/histórico existente.
+- [x] Testes de API novos cobrem autenticação, segredo, paginação, edição/lock e atualização parcial de configuração.
+- [x] Reproduzir/corrigir tela preta com Playwright temporário em Chromium e Firefox: 1366×768, 1920×1080, 2560×1080 e 390×844; login errado/correto, reload autenticado, logout/relogin, navegação e falha de API.
+- [ ] Teste manual do usuário no Firefox pelo Tailscale, incluindo player/stream real e fluxos administrativos que escrevem dados.
+- [ ] Revisão visual do usuário antes de qualquer commit da interface.
+
+Estado atual: Playwright Chromium e Firefox passaram em 4 viewports; `npm run build:dev` passou; `npm test` passou (12 arquivos, 0 falhas); diff checks passaram. A interface continua sem commit. Usuário ainda deve conferir playback/stream real e operações que escrevem no DB pelo Firefox via Tailscale. Não avançar para Fase 5.

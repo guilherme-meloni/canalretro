@@ -28,13 +28,17 @@
 - [x] Criar propostas com evidências, conflitos, ambiguidade, associação de múltiplos episódios, ordem customizada e revisão explícita.
 - [x] Implementar aprovar/rejeitar, correção manual, lote, offsets, temporada, lock por campo, histórico e desfazer.
 - [x] Executar testes isolados com fixtures/mocks; manter títulos locais intactos na prévia.
-- [ ] Executar prévia real do catálogo após acesso de rede a `api.themoviedb.org`; a credencial local está configurada, mas a requisição do ambiente falhou na camada de rede.
+- [x] Vincular Futurama ao ID 615 e carregar catálogo real (12 temporadas/170 episódios); preview de 71 arquivos informado com 2 suggested, 58 ambiguous, 11 no_match e sem aplicar títulos.
+- [ ] Repetir busca/link/refresh/preview das outras seis séries após aprovação individual dos IDs.
+- [ ] Comparar/importar as ordens de produção e exibição da TMDB; o matcher atual aceita ordem customizada configurada manualmente, mas não descobre a ordem oficial automaticamente.
 - Aceitação: não aplicar correspondência ambígua sem revisão.
 
 ## Fase 4 — Fundação visual do Admin
-- [ ] Criar navegação e identidade Gruvbox/retrô responsiva.
-- [ ] Implementar biblioteca paginada, busca e filtros sem exigir edição de JSON.
-- [ ] Preservar login e editor avançado protegido.
+- [x] Criar navegação e identidade Gruvbox/retrô responsiva, reaproveitando `canalretro-studio.html`.
+- [x] Implementar telas ligadas às APIs disponíveis: dashboard, emissoras/transmissão, biblioteca paginada, série/episódios, TMDB, scanner, programação/blocos e ajustes.
+- [x] Preservar autenticação e editor avançado protegido; editor de bumpers é prévia local e Gemini permanece futuro.
+- [x] Corrigir tela preta pós-login, estado de falha de renderização e feedback de credencial incorreta; regressão visual Playwright nos dois motores.
+- [ ] Revisão manual do usuário no Firefox/Tailscale, especialmente stream/player e ações que alteram DB; não commitada antes da revisão.
 - Aceitação: operações comuns acessíveis na UI e contratos do player intactos.
 
 ## Fase 5 — Categorias e herança

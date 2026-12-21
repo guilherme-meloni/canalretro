@@ -15,5 +15,6 @@
 - Ler `docs/v6/PLANO.md`, `docs/v6/CONTINUAR.md` e `docs/v6/AMBIENTES.md` antes de retomar trabalho.
 - Produção já foi migrada manualmente para `TV-prod`; não repetir a migração nem alterar systemd.
 - Fase 1 concluída; Fase 2 aprovada e commit local `34e0465 feat(v6): intelligent incremental media scanner` (sem push).
-- Fase 3: serviço/correspondência/revisão TMDB implementados no desenvolvimento; catálogo real aguarda acesso de rede a `api.themoviedb.org`. Ler `docs/v6/TMDB-RELATORIO.md` e `docs/v6/CONTINUAR.md` antes de retomar.
-- Não avançar para a Fase 4 sem validar o acesso TMDB e atualizar o checkpoint da Fase 3.
+- Fase 3: Futurama está vinculada no banco dev ao ID 615 (12 temporadas/170 episódios); última prévia informada: 2 suggested, 58 ambiguous, 11 no_match, sem títulos aplicados. O refinamento que importa ordens de produção/exibição automaticamente permanece pendente. Consulte `docs/v6/TMDB-RELATORIO.md`.
+- O usuário autorizou iniciar a Fase 4 em 2026-12-21; a implementação deve manter o ambiente dev isolado, preservar `canalretro-studio.html` como referência e aguardar validação visual antes do commit da interface. Ver `docs/v6/ADMIN.md`, `docs/v6/CONTINUAR.md` e `docs/v6/TESTES-MANUAIS.md`.
+- A tela preta pós-login foi corrigida e validada em Chromium/Firefox; Playwright temporário e credencial temporária ficaram em `/tmp`, sem alterar credenciais `.dev-v6`. Manter a sessão do Studio visualmente validada, sem commit até revisão explícita do usuário.

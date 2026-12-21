@@ -1,6 +1,14 @@
 # Fase 3 — auditoria de títulos e TMDB
 
-Data: 2026-12-21. Consultas locais foram feitas somente em `.dev-v6/data/canalretro.db`; nomes/temporadas/durações vieram de metadados autorizados de `/nas/midia`. Nenhum título foi aplicado, e nenhum arquivo de mídia foi alterado.
+## Estado vigente — 2026-12-21
+
+O usuário confirmou que, no terminal do servidor, Futurama está associada ao TMDB `615`, e que o catálogo carregado tem 12 temporadas e 170 episódios. A prévia mais recente informada pelo usuário cobriu 71 arquivos: 2 `suggested`, 58 `ambiguous`, 11 `no_match`. Essa soma confere com os 71 arquivos locais. Uma leitura somente leitura do DB experimental nesta retomada confirmou link e contagem do catálogo; a tabela `episode_match_candidates` não contém essas propostas, consistente com a prévia ter sido executada em modo dry-run.
+
+O matcher implementado reconhece `E##S##`, conflitos de título, grupos/duplas, números locais e ordens customizadas cadastradas manualmente. Há fixture específica de Futurama para o padrão invertido. Não foi implementada importação/comparação automática de ordens de produção e exibição do TMDB; esse refinamento permanece pendente. A prévia não aplica títulos. Estado das outras seis séries não foi reconsultado nesta retomada.
+
+## Registro histórico — primeiro diagnóstico do executor
+
+Data: 2026-12-21. Consultas locais foram feitas somente em `.dev-v6/data/canalretro.db`; nomes/temporadas/durações vieram de metadados autorizados de `/nas/midia`. Nenhum título foi aplicado, e nenhum arquivo de mídia foi alterado. As conclusões de conectividade/cache abaixo são um registro histórico anterior ao teste do usuário e foram substituídas pelo estado vigente acima.
 
 ## Acesso ao catálogo
 
@@ -14,6 +22,44 @@ O serviço segue o fluxo da API oficial: busca de séries por nome traduzido/ori
 - Resolução DNS de `api.themoviedb.org` falhou com `EAI_AGAIN`. Uma requisição HTTPS sem credencial ao endpoint público de configuração também falhou com `EAI_AGAIN`, antes de qualquer status HTTP. A autenticação da chave permanece sem validação porque o DNS impediu alcançar a API.
 - Nenhum vínculo, catálogo remoto ou título foi escrito/aplicado nesta validação. Os testes locais continuam usando fixtures e comprovam somente o comportamento local/offline.
 - `npm run build:dev`, `npm test` (9 arquivos, 0 falhas), `git diff --check` e `git diff --cached --check` passaram.
+
+### Continuidade após teste de conectividade do usuário (2026-12-21)
+
+O usuário confirmou que no terminal do servidor DNS, HTTPS, Node.js e a credencial funcionam, e informou resultado da busca autenticada de Futurama: TMDB ID `615`, nome Futurama, estreia `1999-03-28`, sinopse pt-BR e poster. Neste ambiente de execução, contudo, a tentativa autorizada `npm run tmdb:dev -- link futurama 615` terminou com `TMDB network request unavailable` antes de criar o vínculo. Por isso, `refresh` e preview ainda não foram executados. As seis buscas autenticadas abaixo também falharam neste ambiente; nenhuma associação foi gravada para elas:
+
+```sh
+npm run tmdb:dev -- search apenasumshow Regular Show
+npm run tmdb:dev -- search horadeaventura Adventure Time
+npm run tmdb:dev -- search ossimpsons The Simpsons
+npm run tmdb:dev -- search grandefamilia 'A Grande Familia'
+npm run tmdb:dev -- search gumball 'The Amazing World of Gumball'
+npm run tmdb:dev -- search picapau 'The New Woody Woodpecker Show'
+```
+
+Referências públicas para IDs candidatos (não são resultados da API autenticada desta instalação e ainda precisam ser confirmadas pela CLI e pelo usuário):
+
+| Coleção local | Candidato | ID | Confiança/observação |
+|---|---|---:|---|
+| Apenas Um Show | Regular Show | 31132 | Forte para a série homônima. [Referência de ID TMDB](https://www.wikidata.org/wiki/Q19581508). |
+| Hora de Aventura | Adventure Time | 15260 | Forte para a série homônima. [Referência de ID TMDB](https://www.dejavu.org/cgi-bin/get.cgi?url=https%3A%2F%2Fwww.wikidata.org%2Fwiki%2FSpecial%3AEntityPage%2FQ53093&ver=95). |
+| Os Simpsons | The Simpsons | 456 | Forte para a série homônima. [Referência de ID TMDB](https://thesubtitledb.org/tv/456-the-simpsons/season/36). |
+| A Grande Família | A Grande Família (2001) | 16183 | Forte para a série brasileira de 2001. [Referência de ID TMDB](https://www.wikidata.org/wiki/Q4657150). |
+| Gumball | The Amazing World of Gumball | 37606 | Forte para a série original. [Referência de ID TMDB](https://www.wikidata.org/wiki/Q124222134). |
+| Pica-Pau | The New Woody Woodpecker Show (1999) | 9980 | Baixa: é uma série identificável, mas o acervo parece conter curtas clássicos numerados; não aprovar sem comparar episódios/duração. [Referência de ID TMDB](https://mooveedb.com/tv/1999/the-new-woody-woodpecker-show-9980). |
+
+Após o usuário executar `link` e `refresh` em sua sessão com conectividade, a atualização esperada no banco experimental inclui temporadas/episódios e cache. Só então `preview futurama --dry-run` poderá fornecer totais de correspondência, ambiguidades e exemplos reais. Ainda não há contagem real de seguros/ambíguos, nem título sugerido desta etapa. Não foi executada alteração em `media`.
+
+Comandos exatos para executar no terminal do servidor (somente `.dev-v6`):
+
+```sh
+cd /home/servidor/projetos/TV
+npm run tmdb:dev -- link futurama 615
+npm run tmdb:dev -- refresh futurama
+npm run tmdb:dev -- preview futurama --dry-run
+npm run tmdb:dev -- report
+```
+
+Para cada uma das outras séries, execute a busca acima, confira nome/ano/sinopse e só depois peça aprovação do ID antes de rodar `npm run tmdb:dev -- link <slug> <id>` e `refresh <slug>`. O dry-run não aplica títulos. A cobertura offline via fixtures é exercitada por `tests/tmdb-service.test.ts`; a leitura offline de respostas reais ainda não foi verificada porque esta tentativa não populou o cache.
 
 ## Resultado do inventário local
 
@@ -46,6 +92,6 @@ O scanner encontrou 1.736 arquivos no total, sendo 1.712 nas sete coleções de 
 - A prévia não altera `media`. Aplicar catálogo exige lista explícita de campos. Correções manuais bloqueiam somente os campos alterados; ordem/IDs de episódios de outra série são recusados.
 - Cache/serviço tolera ausência de rede quando existe resposta armazenada. Timeout, erro HTTP e 429 são tratados; nenhum modelo pago ou Gemini está envolvido.
 
-## Limitação para fechar a validação real
+## Limitação registrada no diagnóstico inicial (histórico; estado atual no início deste documento)
 
 Para uma prévia autêntica é preciso permitir que o processo de desenvolvimento alcance `api.themoviedb.org` e depois selecionar manualmente os IDs corretos de cada série. Até isso ocorrer, títulos PT-BR, ordem de exibição, 22 itens Futurama, final de Hora de Aventura, Gumball, Pica-Pau e auditoria de títulos existentes seguem pendentes. A ferramenta não deve aplicar automaticamente esses candidatos.

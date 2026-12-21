@@ -1,0 +1,5 @@
+
+@font-face{font-family:Barlow;src:local('Barlow');font-weight:400 600}@font-face{font-family:'Barlow Condensed';src:local('Barlow Condensed');font-weight:600 700}@font-face{font-family:'IBM Plex Mono';src:local('IBM Plex Mono');font-weight:500}
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--hard:#1d2021;--bg:#282828;--soft:#32302f;--up:#3c3836;--line:#504945;--fg:#ebdbb2;--fg2:#bdae93;--fg3:#a89984;--yel:#fabd2f;--ora:#fe8019;--red:#fb4934;--grn:#b8bb26;--blu:#83a598;--pur:#d3869b;
+--disp:'Barlow Condensed',Impact,sans-serif;--tc:'IBM Plex Mono',monospace}
