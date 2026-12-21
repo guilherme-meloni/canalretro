@@ -89,6 +89,6 @@ npm run tmdb:dev -- preview futurama --dry-run
 
 ## Checkpoint de transferência após validação final
 - A implementação local da Fase 3 está validada pelos testes com fixtures e pelo build, mas a integração externa segue pendente por falha de resolução DNS (`EAI_AGAIN`). Não avançar para a Fase 4.
-- Estado Git encontrado: branch `Frajo`, HEAD `34e0465`; alterações da Fase 3 já estavam staged. `retroplay.sh` também estava staged, mas é arquivo pessoal e deve permanecer fora do commit. Criar commit local somente com os arquivos pertinentes da Fase 3/documentação e não fazer push.
+- Estado Git final: branch `Frajo`, commit local `4461330 feat(v6): TMDB integration and episode metadata review`, sobre `34e0465`. `retroplay.sh` permanece staged, pessoal e fora do commit. Não houve push.
 - Ambiente de desenvolvimento parado; `npm run dev:status` reportou `.dev-v6` configurado em `127.0.0.1:3001`. Produção permanece separada em `/home/servidor/projetos/TV-prod`, sem acesso nesta validação.
-- Próxima ação exata: concluir revisão do diff sensível, registrar o resultado da integração no relatório, fazer commit local `feat(v6): TMDB integration and episode metadata review` sem `retroplay.sh` e sem push. Depois, aguardar liberação de DNS/HTTPS para validar a API real, escolher IDs manualmente e rodar previews dry-run; nenhuma aplicação automática de títulos.
+- Próxima ação exata: aguardar liberação de DNS/HTTPS e então validar a API real, escolher IDs manualmente, sincronizar temporadas e rodar previews dry-run; nenhuma aplicação automática de títulos. Manter `retroplay.sh` fora de commits.
