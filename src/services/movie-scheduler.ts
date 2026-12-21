@@ -4,9 +4,6 @@ import { CanalConfig, FilmeEntry } from '../types';
 import { getCurrentFaixa, weightedSample, selectBumper } from './scheduling-utils';
 
 const dbPath = path.join(__dirname, '../../data/canalretro.db');
-const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('busy_timeout = 5000');
 
 // Alvo de minutos de filme entre um intervalo comercial e outro.
 // Um filme de 90min gera 2 intervalos, um de 150min gera 4.
@@ -15,32 +12,36 @@ const MIN_PARTES = 2; // pelo menos 1 intervalo, mesmo em filme curto
 const MAX_PARTES = 6; // trava pra filme muito longo não virar picadinho
 
 export class MovieScheduler {
+    private readonly db: Database.Database;
     private config: CanalConfig;
 
-    constructor(config: CanalConfig) {
+    constructor(config: CanalConfig, db: Database.Database = new Database(dbPath)) {
         this.config = config;
+        this.db = db;
+        this.db.pragma('journal_mode = WAL');
+        this.db.pragma('busy_timeout = 5000');
     }
 
     public async run() {
-        const queuedCount = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'filmes'").get() as { count: number };
+        const queuedCount = this.db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'filmes'").get() as { count: number };
         if (queuedCount.count < 4) {
             await this.fillQueue();
         }
     }
 
     private async fillQueue() {
-        let lastItem = db.prepare("SELECT * FROM schedule WHERE canal = 'filmes' ORDER BY end_time DESC LIMIT 1").get() as any;
+        let lastItem = this.db.prepare("SELECT * FROM schedule WHERE canal = 'filmes' ORDER BY end_time DESC LIMIT 1").get() as any;
         let startTime = Math.max(lastItem?.end_time ?? 0, Date.now());
 
         while (true) {
-            const count = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'filmes'").get() as { count: number };
+            const count = this.db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'filmes'").get() as { count: number };
             if (count.count >= 4) break;
 
             const block = await this.generateNextBlock(startTime);
             if (block.length === 0) break; // catálogo de filmes vazio pra essa faixa, evita loop infinito
 
             for (const item of block) {
-                db.prepare(`
+                this.db.prepare(`
                     INSERT INTO schedule (bloco_id, tipo, media_id, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'filmes')
                 `).run(
@@ -87,7 +88,7 @@ export class MovieScheduler {
             // Só corta o filme aqui SE tiver um bumper de verdade pra preencher o intervalo.
             // Sem bumper disponível pra faixa atual: não cria o corte, o filme
             // simplesmente continua tocando direto até o próximo ponto candidato.
-            const bumper = selectBumper(db, faixa, 'filmes');
+            const bumper = selectBumper(this.db, faixa, 'filmes');
             if (!bumper) continue;
 
             items.push(this.createMovieItem(bloco_id, filme, seekAberto, seekFimDestaParte, currentStart, faixa, ordem++));
@@ -103,7 +104,7 @@ export class MovieScheduler {
         // filme inteiro numa parte só — ele passa direto, sem interrupção.
         items.push(this.createMovieItem(bloco_id, filme, seekAberto, filme.duracao_segundos, currentStart, faixa, ordem++));
 
-        db.prepare("UPDATE filmes SET ultima_exibicao = ?, total_exibicoes = total_exibicoes + 1 WHERE id = ?").run(Date.now(), filme.id);
+        this.db.prepare("UPDATE filmes SET ultima_exibicao = ?, total_exibicoes = total_exibicoes + 1 WHERE id = ?").run(Date.now(), filme.id);
 
         return items;
     }
@@ -139,11 +140,11 @@ export class MovieScheduler {
     }
 
     private selectNextFilme(faixa: string): FilmeEntry | null {
-        const all = db.prepare("SELECT * FROM filmes").all() as any[];
+        const all = this.db.prepare("SELECT * FROM filmes").all() as any[];
         const filtered = all.filter(f => JSON.parse(f.faixas_permitidas).includes(faixa));
         if (filtered.length === 0) return null;
 
-        const lastFilme = db.prepare("SELECT media_id FROM schedule WHERE canal = 'filmes' AND tipo = 'filme' ORDER BY start_time DESC LIMIT 1").get() as any;
+        const lastFilme = this.db.prepare("SELECT media_id FROM schedule WHERE canal = 'filmes' AND tipo = 'filme' ORDER BY start_time DESC LIMIT 1").get() as any;
 
         const scored = filtered.map(f => {
             let score = 100;

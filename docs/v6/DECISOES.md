@@ -1,0 +1,12 @@
+# Decisões v6
+
+1. O checkout atual é mais novo que o commit de referência informado. Não fazer reset/rebase destrutivo; começar do HEAD `6b990b82`.
+2. Não alterar banco nem mídia na fase de auditoria. Toda mudança de schema será migration versionada com backup WAL consistente.
+3. Manter `retro`, `/api/now` e formatos consumidos como compatibilidade; novos contratos devem ser aditivos.
+4. Scanner não pode inferir episódio pelo primeiro número arbitrário. Regras locais e contexto da coleção precedem provedores externos.
+5. A IA inicia em modo assistido, sem poder pago/fallback pago, e nunca participa da decisão ao vivo do scheduler.
+6. Um arquivo de origem pode ter diversos segmentos virtuais. Todo intervalo usa milissegundos e semântica [início,fim).
+7. Concorrência inicial para trabalho pesado: uma tarefa, com streaming prioritário.
+8. Não realizar push, deploy nem alteração física em acervo.
+9. Transição de bloco padrão: o item iniciado termina naturalmente; o bloco é reavaliado no horário projetado do próximo item. Cortes exatos ficam para a Fase 9.
+9. Transição de bloco padrão: o item iniciado termina naturalmente; o bloco é reavaliado no horário projetado do próximo item. Cortes exatos ficam para a Fase 9.

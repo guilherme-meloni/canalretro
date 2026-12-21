@@ -1,0 +1,27 @@
+# Banco de dados v6
+
+## Base atual
+Schema criado em `src/init-db.ts`: `schedule`, `media`, `filmes`, `bumpers`, `chamadas`, `serie_channels`. WAL habilitado. Hoje a inicialização usa `CREATE TABLE IF NOT EXISTS` e uma alteração ad hoc de `schedule.canal`; não há tabela de versão. `schedule.media_id` pode apontar para `media` ou `filmes` conforme tipo/canal.
+
+## Modelo alvo incremental
+- `physical_files`: caminho canônico, tamanho, mtime, duração técnica e estado do arquivo.
+- `series`, `seasons`, `episodes`: identidade editorial separada dos arquivos; episódios suportam ordem de temporada, absoluta e personalizada.
+- `episode_files`: N:N entre episódios e arquivo físico, incluindo segmento quando aplicável.
+- `stations`: ID estável, slug, identidade visual, timezone, ativo e configuração.
+- `station_series`, `station_bumpers`, `station_calls`: relações N:N.
+- `virtual_segments`: arquivo, início/fim em ms, nome, estado; intervalo inclusivo/exclusivo [início,fim).
+- `categories`, associações e `characters`: dimensões relacionais e origem/herança.
+- `schedule_blocks`/regras e `schedule`: emissora e segmento referenciados sem scheduler duplicado.
+- `metadata_values` ou colunas controladas com proveniência, updated_at, approval, manual_lock, previous_value.
+- `ai_jobs`, `ai_suggestions`, cache e estatísticas de uso persistentes.
+- `scan_runs`, snapshots/erros para incrementalidade e recuperação.
+
+## Migration e backup
+Toda mudança deve ter versão explícita, transação e validação de pré-condições. Antes da migration em produção, criar backup consistente via API de backup do SQLite (`better-sqlite3` `db.backup`) para checkpoint/coordenação correta com WAL; não copiar apenas o arquivo `.db` ativo. Verificar integridade e registrar destino/data. Testar sempre em DB temporário/cópia isolada. Nunca recriar ou apagar o banco.
+
+IDs e histórico legados devem ser preservados. A renomeação visual para Cartoon Network deve ser feita por atualização de metadados da emissora/canal e alias compatível, não por apagar/recriar registros.
+
+## Migration v1 no código
+`schema_migrations` rastreia versões. V1 cria `stations`, `station_series`, `station_bumpers`, `station_calls` e índices. `station-cartoon-network` representa o canal legado (`legacy_channel='retro'`) e inicia ativo. Nickelodeon, Disney Channel, Disney XD e TV Cultura são inativos. Séries/bumpers/chamadas existentes são associados ao Cartoon Network sem recriar registros. O backup usa `db.backup()` e fica ao lado do banco com sufixo `.pre-v6-<timestamp>.bak`.
+
+V2 cria `station_blocks` com dias, datas especiais, horários, duração de intervalos, pesos, regras, prioridade e estado; relações `station_block_series`, `station_block_categories`, `station_block_bumpers` e `station_block_calls` representam filtros e conteúdo permitido/bloqueado. A migração só cria configuração vazia; nenhum bloco é ativado automaticamente e schedulers legados ainda não consomem esses registros.

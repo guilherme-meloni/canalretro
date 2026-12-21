@@ -4,15 +4,16 @@ import { CanalConfig, MediaEntry } from '../types';
 import { secureRandomInt } from '../utils/random';
 
 const dbPath = path.join(__dirname, '../../data/canalretro.db');
-const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('busy_timeout = 5000');
 
 export class SeriesScheduler {
+    private readonly db: Database.Database;
     private config: CanalConfig;
 
-    constructor(config: CanalConfig) {
+    constructor(config: CanalConfig, db: Database.Database = new Database(dbPath)) {
         this.config = config;
+        this.db = db;
+        this.db.pragma('journal_mode = WAL');
+        this.db.pragma('busy_timeout = 5000');
     }
 
     public async run() {
@@ -25,7 +26,7 @@ export class SeriesScheduler {
 
     private async updateChannel(slug: string) {
         const now = Date.now();
-        let channel = db.prepare("SELECT * FROM serie_channels WHERE slug_serie = ?").get(slug) as any;
+        let channel = this.db.prepare("SELECT * FROM serie_channels WHERE slug_serie = ?").get(slug) as any;
 
         if (!channel || channel.end_time <= now) {
             await this.advanceEpisode(slug, channel);
@@ -49,7 +50,7 @@ export class SeriesScheduler {
         if (shuffleRestante.length === 0) return;
 
         const nextMediaId = shuffleRestante.shift();
-        const nextMedia = db.prepare("SELECT * FROM media WHERE id = ?").get(nextMediaId) as MediaEntry;
+        const nextMedia = this.db.prepare("SELECT * FROM media WHERE id = ?").get(nextMediaId) as MediaEntry;
 
         if (!nextMedia) {
             console.error(`Media not found for ID ${nextMediaId} in series ${slug}`);
@@ -60,12 +61,12 @@ export class SeriesScheduler {
         const endTime = startTime + nextMedia.duracao_segundos * 1000;
 
         if (!channel) {
-            db.prepare(`
+            this.db.prepare(`
                 INSERT INTO serie_channels (slug_serie, episodio_atual_id, start_time, end_time, shuffle_restante, shuffle_anterior_ultimo_id)
                 VALUES (?, ?, ?, ?, ?, ?)
             `).run(slug, nextMedia.id, startTime, endTime, JSON.stringify(shuffleRestante), lastId);
         } else {
-            db.prepare(`
+            this.db.prepare(`
                 UPDATE serie_channels SET episodio_atual_id = ?, start_time = ?, end_time = ?, shuffle_restante = ?, shuffle_anterior_ultimo_id = ?
                 WHERE slug_serie = ?
             `).run(nextMedia.id, startTime, endTime, JSON.stringify(shuffleRestante), lastId, slug);
@@ -73,7 +74,7 @@ export class SeriesScheduler {
     }
 
     private generateNewShuffle(slug: string, lastId: number | null): number[] {
-        const episodes = db.prepare("SELECT id FROM media WHERE slug_serie = ?").all(slug) as { id: number }[];
+        const episodes = this.db.prepare("SELECT id FROM media WHERE slug_serie = ?").all(slug) as { id: number }[];
         let ids = episodes.map(e => e.id);
 
         if (ids.length === 0) return [];

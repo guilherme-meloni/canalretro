@@ -1,0 +1,170 @@
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
+
+type Migration = { version: number; name: string; up: (db: Database.Database) => void };
+
+const migrations: Migration[] = [
+    {
+        version: 1,
+        name: 'stations_and_memberships',
+        up(db) {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS stations (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    slug TEXT NOT NULL UNIQUE,
+                    description TEXT NOT NULL DEFAULT '',
+                    logo_path TEXT,
+                    primary_color TEXT NOT NULL DEFAULT '#fabd2f',
+                    secondary_color TEXT NOT NULL DEFAULT '#282828',
+                    active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+                    timezone TEXT NOT NULL DEFAULT 'America/Sao_Paulo',
+                    legacy_channel TEXT UNIQUE,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS station_series (
+                    station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
+                    slug_serie TEXT NOT NULL,
+                    allowed INTEGER NOT NULL DEFAULT 1 CHECK (allowed IN (0, 1)),
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (station_id, slug_serie)
+                );
+                CREATE INDEX IF NOT EXISTS idx_station_series_slug ON station_series(slug_serie);
+                CREATE TABLE IF NOT EXISTS station_bumpers (
+                    station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
+                    bumper_id INTEGER NOT NULL REFERENCES bumpers(id) ON DELETE CASCADE,
+                    allowed INTEGER NOT NULL DEFAULT 1 CHECK (allowed IN (0, 1)),
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (station_id, bumper_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_station_bumpers_bumper ON station_bumpers(bumper_id);
+                CREATE TABLE IF NOT EXISTS station_calls (
+                    station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
+                    call_id INTEGER NOT NULL REFERENCES chamadas(id) ON DELETE CASCADE,
+                    allowed INTEGER NOT NULL DEFAULT 1 CHECK (allowed IN (0, 1)),
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (station_id, call_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_station_calls_call ON station_calls(call_id);
+            `);
+
+            const now = Date.now();
+            const insert = db.prepare(`INSERT OR IGNORE INTO stations
+                (id, name, slug, description, primary_color, secondary_color, active, timezone, legacy_channel, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+            insert.run('station-cartoon-network', 'Cartoon Network', 'cartoon-network', 'Emissora migrada do Canal Retro.', '#fabd2f', '#282828', 1, 'America/Sao_Paulo', 'retro', now, now);
+            insert.run('station-nickelodeon', 'Nickelodeon', 'nickelodeon', '', '#fe8019', '#282828', 0, 'America/Sao_Paulo', null, now, now);
+            insert.run('station-disney-channel', 'Disney Channel', 'disney-channel', '', '#83a598', '#282828', 0, 'America/Sao_Paulo', null, now, now);
+            insert.run('station-disney-xd', 'Disney XD', 'disney-xd', '', '#b8bb26', '#282828', 0, 'America/Sao_Paulo', null, now, now);
+            insert.run('station-tv-cultura', 'TV Cultura', 'tv-cultura', '', '#d3869b', '#282828', 0, 'America/Sao_Paulo', null, now, now);
+
+            const stationId = 'station-cartoon-network';
+            const addSeries = db.prepare('INSERT OR IGNORE INTO station_series (station_id, slug_serie, created_at) VALUES (?, ?, ?)');
+            for (const row of db.prepare('SELECT DISTINCT slug_serie FROM media').all() as { slug_serie: string }[]) {
+                addSeries.run(stationId, row.slug_serie, now);
+            }
+            const addBumper = db.prepare('INSERT OR IGNORE INTO station_bumpers (station_id, bumper_id, created_at) VALUES (?, ?, ?)');
+            for (const row of db.prepare('SELECT id FROM bumpers').all() as { id: number }[]) addBumper.run(stationId, row.id, now);
+            const addCall = db.prepare('INSERT OR IGNORE INTO station_calls (station_id, call_id, created_at) VALUES (?, ?, ?)');
+            for (const row of db.prepare('SELECT id FROM chamadas').all() as { id: number }[]) addCall.run(stationId, row.id, now);
+        },
+    },
+    {
+        version: 2,
+        name: 'station_program_blocks',
+        up(db) {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS station_blocks (
+                    id TEXT PRIMARY KEY,
+                    station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL,
+                    start_time TEXT NOT NULL,
+                    end_time TEXT NOT NULL,
+                    weekdays_json TEXT NOT NULL DEFAULT '[0,1,2,3,4,5,6]',
+                    special_dates_json TEXT NOT NULL DEFAULT '[]',
+                    visual_identity TEXT,
+                    interval_min_seconds INTEGER NOT NULL DEFAULT 0 CHECK (interval_min_seconds >= 0),
+                    interval_max_seconds INTEGER NOT NULL DEFAULT 0 CHECK (interval_max_seconds >= interval_min_seconds),
+                    repetition_rules_json TEXT NOT NULL DEFAULT '{}',
+                    weights_json TEXT NOT NULL DEFAULT '{}',
+                    active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+                    priority INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    CHECK (length(start_time) = 5 AND start_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+                    CHECK (length(end_time) = 5 AND end_time GLOB '[0-2][0-9]:[0-5][0-9]')
+                );
+                CREATE INDEX IF NOT EXISTS idx_station_blocks_lookup ON station_blocks(station_id, active, priority);
+                CREATE TABLE IF NOT EXISTS station_block_series (
+                    block_id TEXT NOT NULL REFERENCES station_blocks(id) ON DELETE CASCADE,
+                    slug_serie TEXT NOT NULL,
+                    rule TEXT NOT NULL DEFAULT 'allow' CHECK (rule IN ('allow', 'deny')),
+                    PRIMARY KEY (block_id, slug_serie)
+                );
+                CREATE TABLE IF NOT EXISTS station_block_categories (
+                    block_id TEXT NOT NULL REFERENCES station_blocks(id) ON DELETE CASCADE,
+                    category_id INTEGER NOT NULL,
+                    weight REAL NOT NULL DEFAULT 1 CHECK (weight >= 0),
+                    PRIMARY KEY (block_id, category_id)
+                );
+                CREATE TABLE IF NOT EXISTS station_block_bumpers (
+                    block_id TEXT NOT NULL REFERENCES station_blocks(id) ON DELETE CASCADE,
+                    bumper_id INTEGER NOT NULL REFERENCES bumpers(id) ON DELETE CASCADE,
+                    rule TEXT NOT NULL DEFAULT 'allow' CHECK (rule IN ('allow', 'deny')),
+                    PRIMARY KEY (block_id, bumper_id)
+                );
+                CREATE TABLE IF NOT EXISTS station_block_calls (
+                    block_id TEXT NOT NULL REFERENCES station_blocks(id) ON DELETE CASCADE,
+                    call_id INTEGER NOT NULL REFERENCES chamadas(id) ON DELETE CASCADE,
+                    rule TEXT NOT NULL DEFAULT 'allow' CHECK (rule IN ('allow', 'deny')),
+                    PRIMARY KEY (block_id, call_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_station_block_series_slug ON station_block_series(slug_serie);
+            `);
+        },
+    },
+    {
+        version: 3,
+        name: 'station_schedule_isolation',
+        up(db) {
+            const columns = db.pragma('table_info(schedule)') as { name: string }[];
+            if (!columns.some(column => column.name === 'station_id')) {
+                db.exec('ALTER TABLE schedule ADD COLUMN station_id TEXT REFERENCES stations(id)');
+            }
+            db.exec(`
+                UPDATE schedule SET station_id = 'station-cartoon-network'
+                WHERE canal = 'retro' AND station_id IS NULL;
+                CREATE INDEX IF NOT EXISTS idx_schedule_station_time ON schedule(station_id, start_time, end_time);
+                CREATE INDEX IF NOT EXISTS idx_schedule_station_status ON schedule(station_id, status, start_time);
+            `);
+        },
+    },
+];
+
+/** Apply pending migrations only after a SQLite online backup of the current database. */
+export async function applyMigrations(db: Database.Database, dbPath: string, targetVersion = Number.MAX_SAFE_INTEGER): Promise<void> {
+    db.pragma('foreign_keys = ON');
+    db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at INTEGER NOT NULL
+    )`);
+    const applied = new Set((db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[]).map(row => row.version));
+    const pending = migrations.filter(migration => migration.version <= targetVersion && !applied.has(migration.version));
+    if (pending.length === 0) return;
+
+    const backupPath = `${dbPath}.pre-v6-${Date.now()}.bak`;
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    await db.backup(backupPath);
+
+    for (const migration of pending) {
+        const apply = db.transaction(() => {
+            migration.up(db);
+            db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)')
+                .run(migration.version, migration.name, Date.now());
+        });
+        apply();
+    }
+}

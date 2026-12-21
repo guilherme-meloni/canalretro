@@ -17,6 +17,8 @@ import { Scheduler } from './services/scheduler';
 import { MovieScheduler } from './services/movie-scheduler';
 import { SeriesScheduler } from './services/series-scheduler';
 import { openRemoteAudio, remoteRoutes } from './services/remote';
+import { stationAdminRoutes } from './routes/admin-stations';
+import { MultiStationScheduler } from './services/multi-station-scheduler';
 
 const configPath = path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
@@ -51,12 +53,14 @@ server.register(remoteRoutes);
 const scheduler = new Scheduler(config);
 const movieScheduler = new MovieScheduler(config);
 const seriesScheduler = new SeriesScheduler(config);
+const multiStationScheduler = new MultiStationScheduler(db);
 
 // Run schedulers every 5 seconds
 setInterval(() => {
     scheduler.run().catch(console.error);
     movieScheduler.run().catch(console.error);
     seriesScheduler.run().catch(console.error);
+    try { multiStationScheduler.run(); } catch (error) { console.error('Multi-station scheduler error:', error); }
 }, 5000);
 
 // Static files
@@ -148,6 +152,9 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
         return getLinearNow(slug);
     }
 
+    const station = db.prepare('SELECT * FROM stations WHERE slug = ? AND active = 1 AND legacy_channel IS NULL').get(slug) as any;
+    if (station) return getStationNow(station);
+
     const now = Date.now();
     const channel = db.prepare("SELECT * FROM serie_channels WHERE slug_serie = ?").get(slug) as any;
 
@@ -189,6 +196,30 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
         proximo_programa: proximo ? { titulo: proximo.titulo, inicio: channel.end_time, em_segundos: (channel.end_time - now) / 1000 } : null
     };
 });
+
+async function getStationNow(station: any) {
+    const now = Date.now();
+    const current = db.prepare('SELECT * FROM schedule WHERE station_id = ? AND start_time <= ? AND end_time > ? ORDER BY start_time DESC LIMIT 1')
+        .get(station.id, now, now) as any;
+    if (!current) return { error: 'Nothing playing', station: { id: station.id, slug: station.slug, name: station.name } };
+    const media = current.tipo === 'episodio_completo'
+        ? db.prepare('SELECT * FROM media WHERE id = ?').get(current.media_id) as any
+        : null;
+    const next = db.prepare('SELECT * FROM schedule WHERE station_id = ? AND start_time >= ? ORDER BY start_time LIMIT 1').get(station.id, current.end_time) as any;
+    const seek = (now - current.start_time) / 1000 + Number(current.seek_inicio || 0);
+    return {
+        item_id: current.id,
+        tipo: current.tipo,
+        caminho: isNative(current.caminho_arquivo) ? `/stream/${current.id}` : `/stream/${current.id}?t=${seek.toFixed(3)}`,
+        seek_segundos: seek,
+        duracao_restante: (current.end_time - now) / 1000,
+        serie: { nome: station.name, thumb: station.logo_path },
+        episodio: media ? { temporada: media.temporada, numero: media.episodio, titulo: media.titulo, sinopse: media.sinopse } : null,
+        proximo: next ? { tipo: next.tipo, nome: next.tipo } : null,
+        faixa_atual: current.faixa_horaria,
+        station_id: station.id,
+    };
+}
 
 // Canais lineares que usam a tabela `schedule` mas não são o Retro: 'filmes'
 // (mesma engine de blocos+bumpers, catálogo diferente) e 'dormir' (um item
@@ -253,8 +284,11 @@ server.get('/api/canais', async () => {
     }));
 
     return [
-        { slug: 'retro', nome: 'Canal Retro', type: 'retro', poster: '/assets/images/retro-poster.jpg' },
+        // `retro` remains the public slug for existing web, TV and Android clients.
+        { slug: 'retro', nome: 'Cartoon Network', type: 'retro', poster: '/assets/images/retro-poster.jpg' },
         { slug: 'filmes', nome: 'Canal Filmes', type: 'retro', poster: '/assets/images/filme-poster.jpg' },
+        ...(db.prepare('SELECT slug, name, logo_path FROM stations WHERE active = 1 AND legacy_channel IS NULL ORDER BY name').all() as any[])
+            .map(station => ({ slug: station.slug, nome: station.name, type: 'station', poster: station.logo_path })),
         ...channels
     ];
 });
@@ -263,13 +297,17 @@ server.get('/api/canais', async () => {
 // os demais canais são playlists virtuais determinísticas do catálogo.
 function tvChannels() {
     const channels = [
-        { id: 'retro', number: 1, name: 'Canal Retro', type: 'original', accent: '#fabd2f' },
+        // Keep the stable legacy id; only the user-facing name changes.
+        { id: 'retro', number: 1, name: 'Cartoon Network', type: 'original', accent: '#fabd2f' },
         { id: 'filmes', number: 2, name: 'Canal Filmes', type: 'movies-linear', accent: '#fe8019' },
     ];
     for (const [slug, series] of Object.entries(config.series)) channels.push({
         id: slug, number: channels.length + 1, name: series.nome, type: 'series',
         accent: ['#83a598', '#b8bb26', '#d3869b', '#fb4934', '#fabd2f'][channels.length % 5]
     });
+    for (const station of db.prepare("SELECT slug, name, primary_color FROM stations WHERE active = 1 AND legacy_channel IS NULL ORDER BY name").all() as any[]) {
+        channels.push({ id: station.slug, number: channels.length + 1, name: station.name, type: 'station', accent: station.primary_color } as any);
+    }
     return channels;
 }
 const tvReference = 1700000000000;
@@ -318,6 +356,13 @@ server.get('/api/tv/now/:channelId', async (request, reply) => {
     const channel = tvChannels().find(item => item.id === channelId);
     if (!channel) return reply.code(404).send({ error: 'Canal não encontrado' });
     const now = Date.now();
+    if ((channel as any).type === 'station') {
+        const station = db.prepare('SELECT * FROM stations WHERE slug = ? AND active = 1').get(channelId) as any;
+        const data = await getStationNow(station) as any;
+        if (data.error) return { serverTime: now, available: false, channel, reason: 'Emissora sem programação ou conteúdo.' };
+        const current = db.prepare('SELECT * FROM schedule WHERE station_id = ? AND start_time <= ? AND end_time > ? ORDER BY start_time DESC LIMIT 1').get(station.id, now, now) as any;
+        return { serverTime: now, available: true, channel, program: data.episodio, stream: data.caminho, native: isNative(current.caminho_arquivo), start: current.start_time, end: current.end_time, position: data.seek_segundos, duration: (current.end_time - current.start_time) / 1000, next: data.proximo, playlistId: station.id + ':' + current.id };
+    }
     if (channel.type === 'movies-linear') {
         const data = await getLinearNow('filmes') as any;
         if (data.error) return { serverTime: now, available: false, channel, reason: 'Canal Filmes sem programação no momento.' };
@@ -605,6 +650,8 @@ server.get('/api/admin/status', async (request, reply) => {
     };
 });
 
+server.register(stationAdminRoutes(db));
+
 server.post('/api/admin/rescan', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
     await scanMedia(config);
@@ -768,10 +815,10 @@ server.post('/api/sono/iniciar', async (request, reply) => {
 // Start Server
 const start = async () => {
     try {
-        initDb();
-        // Limpa a fila de itens 'queued' ao iniciar. Isso força uma regeneração completa do schedule com base nas faixas horárias e conteúdo mais recentes do config.
-        db.prepare("DELETE FROM schedule WHERE status = 'queued' AND canal != 'dormir'").run();
-        console.log('Fila de agendamento (queued) limpa para sincronização com config.');
+        await initDb();
+        // Preserve queued rows on restart: their absolute timestamps are the
+        // pseudo-live contract shared by all viewers. Schedulers can append
+        // missing future items without resetting the current transmission.
 
         // Inicia o servidor Fastify.
         await server.listen({ port: 3000, host: '0.0.0.0' });
