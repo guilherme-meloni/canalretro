@@ -14,4 +14,4 @@
 ## Continuidade
 - Ler `docs/v6/PLANO.md`, `docs/v6/CONTINUAR.md` e `docs/v6/AMBIENTES.md` antes de retomar trabalho.
 - Produção já foi migrada manualmente para `TV-prod`; não repetir a migração nem alterar systemd.
-- A Fase 1 está no checkpoint local `c7ec335`. A Fase 2 é o scanner; não avançar para Fase 3 sem solicitação.
+- Fase 1 está no checkpoint `c7ec335`; isolamento está no commit `e0e3633`. Fase 2 em implementação neste checkout, sem avançar para Fase 3.

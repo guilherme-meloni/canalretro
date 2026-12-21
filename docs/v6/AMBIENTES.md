@@ -1,7 +1,7 @@
 # Ambientes v6 e produção estável
 
 ## Checkpoint de desenvolvimento
-Commit local: `c7ec335 feat(v6): conclude phase 1 - multi-station infrastructure`. Sem push. `retroplay.sh` e arquivos sensíveis preexistentes não foram adicionados.
+Commits locais: `c7ec335 feat(v6): conclude phase 1 - multi-station infrastructure` e `e0e3633 chore(dev): isolate v6 runtime from stable production`. Sem push. `retroplay.sh` e arquivos sensíveis preexistentes não foram adicionados.
 
 ## Desenvolvimento isolado
 `npm run dev:setup` cria `.dev-v6` recusando sobrescrita. Contém `data/canalretro.db`, `canal.config.json`, `session.secret`, `cache/`, `logs/`, `tmp/` e `state/`, com permissões privadas. Não copia configuração/hash de produção. `npm run dev:isolated` compila em `dist-dev`, inicia host loopback na porta 3001, injeta DB/config/secret/dirs independentes e grava logs em `.dev-v6/logs/server.log`. O processo de desenvolvimento deve consumir a biblioteca configurada apenas para leitura; não há função para editar/mover arquivos de mídia. `npm run dev:status` mostra PID e caminhos.
@@ -25,6 +25,10 @@ O usuário realizou a migração manual após a preparação: produção já fun
 O estado anterior (PIDs `62653/62686`, `WorkingDirectory=TV`) ficou obsoleto após a migração manual informada pelo usuário. Não usar esses PIDs como estado atual. `TV-prod` permanece worktree v5 e deve ser tratado como produção. O ambiente `.dev-v6` foi verificado como existente e parado; setup não foi repetido.
 
 O `dev:setup` real foi executado em `.dev-v6`; `build:dev` passou. Também validei os três comandos em sandbox descartável `/tmp`: o servidor respondeu na porta 3001 e foi encerrado; `dev:status` voltou a `running:false`. O snapshot WAL foi validado com banco sintético e a origem foi aberta `readonly`. O worktree v5 está limpo e `npm run build` passou depois de instalar as dependências localmente.
+
+O DB experimental foi posteriormente inicializado com snapshot consistente de `TV/data/canalretro.db` via `npm run dev:import-db`, com cópia de segurança do DB experimental anterior. A configuração independente foi preenchida apenas com roots de biblioteca sob `/nas/midia` por `npm run dev:import-libraries`; hash administrativo não foi copiado. A configuração atual lista sete séries e roots de filmes/bumpers/chamadas.
+
+O scanner usa `npm run scan:dev -- full --dry-run`, limita roots à raiz autorizada e nunca escreve mídia. Ver `SCANNER-ACERVO.md` para a última auditoria.
 
 ## Segurança
 Há um valor com formato de API key em `.env.example` e um hash administrativo em `Refatorar.txt`, ambos fora do checkpoint; não reproduzi esses valores nem os alterei. Recomenda-se revisar/redigir em trabalho separado, com rotação da chave se ela for válida. Não compartilhar `.dev-v6` ou arquivos gerados.

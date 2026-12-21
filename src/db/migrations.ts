@@ -141,6 +141,48 @@ const migrations: Migration[] = [
             `);
         },
     },
+    {
+        version: 4,
+        name: 'incremental_scanner_state',
+        up(db) {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS scanner_file_state (
+                    path TEXT PRIMARY KEY,
+                    library_key TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    mtime_ms INTEGER NOT NULL,
+                    quick_signature TEXT NOT NULL,
+                    last_seen_scan TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK (state IN ('present','missing','modified','corrupt','partial')),
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_scanner_file_signature ON scanner_file_state(size_bytes, quick_signature);
+                CREATE TABLE IF NOT EXISTS scanner_pending (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    library_key TEXT NOT NULL,
+                    path TEXT NOT NULL UNIQUE,
+                    kind TEXT NOT NULL,
+                    proposed_json TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    state TEXT NOT NULL DEFAULT 'pending',
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_scanner_pending_state ON scanner_pending(state, kind);
+                CREATE TABLE IF NOT EXISTS scanner_runs (
+                    id TEXT PRIMARY KEY,
+                    mode TEXT NOT NULL,
+                    library_key TEXT,
+                    state TEXT NOT NULL,
+                    discovered INTEGER NOT NULL DEFAULT 0,
+                    processed INTEGER NOT NULL DEFAULT 0,
+                    errors INTEGER NOT NULL DEFAULT 0,
+                    started_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    report_json TEXT NOT NULL DEFAULT '{}'
+                );
+            `);
+        },
+    },
 ];
 
 /** Apply pending migrations only after a SQLite online backup of the current database. */

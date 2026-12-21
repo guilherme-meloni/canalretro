@@ -30,3 +30,8 @@ Migration v1 adiciona `stations` e relações N:N com séries, bumpers e chamada
 
 ## Fechamento da Fase 1
 Migration v3 adiciona `schedule.station_id`, índices e associa linhas Retro existentes a `station-cartoon-network`. A classe única `MultiStationScheduler` processa emissoras ativas sem alias legado; Retro/Filmes/séries mantêm os schedulers compatíveis, com uma única instância de cada no processo. Filas/históricos independem por canal/estação. Episódios obedecem `station_series` e regras de série do bloco; bumpers/chamadas são selecionados somente das associações permitidas pela estação/bloco. O bloco é consultado pelo início projetado do próximo item, sem cortar o atual. API now/catálogos e modo TV incluem emissoras ativas. O schedule preserva queued no restart. Fase 1 validada por testes em bancos temporários; sem alteração de produção.
+# Scanner v6
+
+O scanner trabalha em uma fila sequencial no processo Node para limitar concorrência em hardware modesto. Roots vêm da configuração isolada; a caminhada não segue links simbólicos e ignora nomes ocultos e diretórios de exclusão. Comparação incremental usa tamanho e mtime, sem hash completo. FFprobe é executado somente para mídia nova que será cadastrada, com timeout de 20 s e argumentos separados. Identificação incerta é salva em `scanner_pending` para revisão, sem criar episódio com numeração inventada. O startup mantém uma varredura incremental compatível com o ponto de entrada legado.
+
+CLI e API iniciam os mesmos serviços; API exige sessão administrativa. Dry-run não grava o resultado do scan, enquanto a inicialização pode aplicar migrations pendentes apenas no DB indicado pelo processo. Canais de produção usam outro diretório, processo e banco.

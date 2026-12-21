@@ -12,7 +12,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { CanalConfig } from './types';
 import { initDb } from './init-db';
-import { scanMedia } from './services/scanner';
+import { scanMedia, startManagedScan, getManagedScan, controlManagedScan, discoverSeriesFolders } from './services/scanner';
 import { Scheduler } from './services/scheduler';
 import { MovieScheduler } from './services/movie-scheduler';
 import { SeriesScheduler } from './services/series-scheduler';
@@ -654,8 +654,34 @@ server.register(stationAdminRoutes(db));
 
 server.post('/api/admin/rescan', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
-    await scanMedia(config);
-    return { success: true };
+    const body = (request.body || {}) as { mode?: string; libraryKey?: string; dryRun?: boolean };
+    const mode = ['full','incremental','series','reprocess'].includes(body.mode || '') ? body.mode as 'full'|'incremental'|'series'|'reprocess' : 'incremental';
+    if (body.libraryKey !== undefined && typeof body.libraryKey !== 'string') return reply.status(400).send({ error: 'libraryKey must be a string' });
+    if (body.libraryKey && !config.series[body.libraryKey] && body.libraryKey !== 'filmes' && body.libraryKey !== 'chamadas' && !Object.keys(config.bumpers || {}).some(slug => `bumper:${slug}` === body.libraryKey)) return reply.status(400).send({ error: 'Unknown library key' });
+    const started = startManagedScan(config, { mode, libraryKey: body.libraryKey, dryRun: !!body.dryRun });
+    return reply.status(started ? 202 : 409).send({ success: started, scan: getManagedScan() });
+});
+
+server.get('/api/admin/scanner', async (request, reply) => {
+    if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
+    return { scan: getManagedScan() };
+});
+
+server.post('/api/admin/scanner/discover', async (request, reply) => {
+    if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
+    const body = (request.body || {}) as { parentPath?: string; exclude?: string[] };
+    if (typeof body.parentPath !== 'string' || !Array.isArray(body.exclude) || body.exclude.length > 200 || body.exclude.some(item => typeof item !== 'string' || item.length > 128))
+        return reply.status(400).send({ error: 'parentPath and an explicit exclude array are required' });
+    try { return { suggestions: discoverSeriesFolders(body.parentPath, config, body.exclude) }; }
+    catch (error) { return reply.status(400).send({ error: String(error) }); }
+});
+
+server.post('/api/admin/scanner/:action', async (request, reply) => {
+    if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
+    const action = (request.params as { action: string }).action;
+    if (!['pause','resume','cancel'].includes(action)) return reply.status(400).send({ error: 'Invalid scanner action' });
+    const success = controlManagedScan(action as 'pause'|'resume'|'cancel');
+    return reply.status(success ? 200 : 409).send({ success, scan: getManagedScan() });
 });
 
 server.post('/api/admin/config', async (request, reply) => {

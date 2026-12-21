@@ -14,7 +14,7 @@
 - [x] Criar suíte TypeScript inicial para migrations e resolução temporal; `npm test` executa os testes.
 - [x] Extrair rotas de emissoras/blocos para plugin Fastify com DB injetável e cobrir contratos HTTP com `inject`.
 - [ ] Fase 1: integrar programação persistida e biblioteca por emissora.
-- [ ] Fases 2–11 conforme `PLANO.md`.
+- [ ] Fases 3–11 conforme `PLANO.md`.
 
 ## Estado
 Fase 1 concluída em código; migrations foram exercitadas somente em bancos temporários. O README cita `4aed99f...` como referência histórica, mas o checkout mais recente foi preservado.
@@ -28,4 +28,14 @@ Fase 1 concluída em código; migrations foram exercitadas somente em bancos tem
 - [x] Transição no próximo item sem corte abrupto.
 - [x] Simulação de 24h/5 estações e métricas registradas em `CONTINUAR.md`.
 - [x] Testes/build/diff check final executados.
-- [x] Fase 1 concluída; Fase 2 não iniciada.
+- [x] Fase 1 concluída; produção v5 isolada em TV-prod pelo usuário.
+
+## Fase 2 — Scanner inteligente
+- [x] Migration v4 com estado incremental, pendências de revisão e execuções.
+- [x] Parser de SxxExx, TxExx, NxNN, EP/Episódio, temporadas por pasta, duplas, segmentos, especiais, filmes, títulos sem número e candidatos absolutos por análise coletiva.
+- [x] Scanner limitado a roots configuradas, exclusão de ocultos/Backup/dados pessoais conhecidos e symlinks, sem tocar mídia.
+- [x] Scan completo/incremental/por série/reprocessamento/dry-run; pausável, retomável e cancelável; progresso e erros em API/CLI autenticada/isolada.
+- [x] Estado de tamanho/mtime, alteração, ausência segura, candidatos a movimento/duplicata, inválido/parcial; não apagar mídia, histórico ou metadados manuais.
+- [x] Sugestões de novas pastas sem cadastro automático e candidates de filmes separados.
+- [x] Dry-run real de 7 séries e roots configuradas; métricas e problemas em `CONTINUAR.md` e `SCANNER-ACERVO.md`.
+- [x] Build, suíte de testes, diff check e dry-run real concluídos; relatório documentado. Fase 2 concluída.

@@ -16,10 +16,10 @@
 - Aceitação: migration repetível, testada em cópia temporária e sem perda de dados.
 
 ## Fase 2 — Scanner incremental
-- [ ] Implementar descoberta de raízes e exclusões, sem seguir symlinks externos.
-- [ ] Interpretar padrões de episódio e coleção com regras reutilizáveis.
-- [ ] Persistir estado do scan, detectar ausentes/movidos/duplicados e oferecer simulação/cancelamento.
-- [ ] Evitar ffprobe para arquivos inalterados e proteger metadados manuais.
+- [x] Implementar descoberta de raízes e exclusões, sem seguir symlinks externos.
+- [x] Interpretar padrões de episódio e coleção com regras reutilizáveis.
+- [x] Persistir estado do scan, detectar ausentes/movidos/duplicados e oferecer simulação/cancelamento.
+- [x] Evitar ffprobe para arquivos inalterados e proteger metadados manuais.
 - Aceitação: regressões de nomenclatura cobertas por testes e mídias intactas.
 
 ## Fase 3 — TMDB e correspondência de episódios
