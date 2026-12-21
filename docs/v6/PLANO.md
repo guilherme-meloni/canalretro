@@ -38,14 +38,15 @@
 - [x] Implementar telas ligadas às APIs disponíveis: dashboard, emissoras/transmissão, biblioteca paginada, série/episódios, TMDB, scanner, programação/blocos e ajustes.
 - [x] Preservar autenticação e editor avançado protegido; editor de bumpers é prévia local e Gemini permanece futuro.
 - [x] Corrigir tela preta pós-login, estado de falha de renderização e feedback de credencial incorreta; regressão visual Playwright nos dois motores.
-- [ ] Revisão manual do usuário no Firefox/Tailscale, especialmente stream/player e ações que alteram DB; não commitada antes da revisão.
+- [x] Interface visual Fase 4 aprovada e checkpoint local `a522480`; validação de stream FFmpeg end-to-end permanece pendente.
 - Aceitação: operações comuns acessíveis na UI e contratos do player intactos.
 
 ## Fase 5 — Categorias e herança
-- [ ] Criar categorias relacionais, dimensões, personagens e associações.
-- [ ] Implementar herança série→episódio e origem/override visíveis.
-- [ ] Implementar edição em massa recuperável.
-- Aceitação: alteração da série só atualiza valores herdados.
+- [x] Migration v6 com dimensões, categorias, sinônimos, hierarquia, associações tipadas, personagens, presets, perfis, metadados técnicos/eventos, relações narrativas e contrato de sugestões.
+- [x] Serviço central com herança sob demanda, exceções, escalas, origem, locks, filtros, versões concorrentes e undo em lote.
+- [x] API admin autenticada e interface Studio de organização, classificação de série e lote na página atual de episódios.
+- [ ] Auditoria visual Firefox/Chromium em 1366×768, 1920×1080, 2560×1080 e 390×844; revisar lacunas funcionais em `CATEGORIZACAO.md`.
+- Aceitação: alteração da série só atualiza valores herdados. Classificações reais ainda não foram aplicadas.
 
 ## Fase 6 — Gemini e revisão
 - [ ] Consultar documentação oficial antes da integração; usar modo gratuito sem fallback pago.

@@ -11,11 +11,12 @@ import * as reviews from './pages/reviews.js';
 import * as matching from './pages/matching.js';
 import * as scanner from './pages/scanner.js';
 import * as settings from './pages/settings.js';
+import * as organization from './pages/organization.js';
 
 export const pages = [
   ['inicio','VG','Visão geral',dashboard.render], ['transmissao','TX','Transmissão',transmission.render], ['biblioteca','BI','Biblioteca',library.render],
   ['bumpers','ED','Editor de bumpers',bumpers.render], ['programacao','PR','Programação',schedule.render], ['revisoes','IA','Revisões de IA',reviews.render],
-  ['correspondencia','CE','Correspondência',matching.render], ['scanner','SC','Scanner',scanner.render], ['ajustes','AJ','Configurações',settings.render]
+  ['correspondencia','CE','Correspondência',matching.render], ['scanner','SC','Scanner',scanner.render], ['organizacao','OR','Organização',organization.render], ['ajustes','AJ','Configurações',settings.render]
 ];
 export async function route() {
   const raw = decodeURIComponent(location.hash.slice(1) || 'inicio'), hash = raw.split('?')[0]; state.route = raw; cleanupPage(); cancelRequests();

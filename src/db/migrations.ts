@@ -281,6 +281,283 @@ const migrations: Migration[] = [
             `);
         },
     },
+    {
+        version: 6,
+        name: 'relational_metadata_categories_and_profiles',
+        up(db) {
+            db.exec(`
+                CREATE TABLE metadata_dimensions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    key TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    kind TEXT NOT NULL CHECK(kind IN ('categories','scale','technical')),
+                    inheritable INTEGER NOT NULL DEFAULT 0 CHECK(inheritable IN (0,1)),
+                    multiple INTEGER NOT NULL DEFAULT 1 CHECK(multiple IN (0,1)),
+                    min_value REAL, max_value REAL, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+                    sort_order INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                    CHECK((kind='scale' AND min_value IS NOT NULL AND max_value IS NOT NULL AND min_value<max_value) OR kind!='scale')
+                );
+                CREATE TABLE metadata_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    dimension_id INTEGER NOT NULL REFERENCES metadata_dimensions(id) ON DELETE RESTRICT,
+                    parent_id INTEGER REFERENCES metadata_categories(id) ON DELETE RESTRICT,
+                    key TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', color TEXT,
+                    icon TEXT, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)), sort_order INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(dimension_id,key), CHECK(parent_id IS NULL OR parent_id<>id)
+                );
+                CREATE INDEX idx_metadata_categories_dimension ON metadata_categories(dimension_id,active,sort_order,name);
+                CREATE INDEX idx_metadata_categories_parent ON metadata_categories(parent_id);
+                CREATE TABLE metadata_synonyms (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER NOT NULL REFERENCES metadata_categories(id) ON DELETE CASCADE,
+                    synonym TEXT NOT NULL, normalized TEXT NOT NULL, language TEXT NOT NULL DEFAULT 'pt-BR', source TEXT NOT NULL DEFAULT 'manual',
+                    created_at INTEGER NOT NULL, UNIQUE(category_id,normalized,language)
+                );
+                CREATE INDEX idx_metadata_synonyms_normalized ON metadata_synonyms(normalized,language);
+                CREATE TABLE metadata_series (
+                    slug TEXT PRIMARY KEY, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)), updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE metadata_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, target_type TEXT NOT NULL CHECK(target_type IN ('series','episode','movie','bumper','call')),
+                    target_id TEXT NOT NULL, category_id INTEGER NOT NULL REFERENCES metadata_categories(id) ON DELETE RESTRICT,
+                    source TEXT NOT NULL CHECK(source IN ('manual','inherited','scanner','tmdb','gemini','import','preset')),
+                    approved INTEGER NOT NULL DEFAULT 1 CHECK(approved IN (0,1)), locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN (0,1)),
+                    evidence TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                    UNIQUE(target_type,target_id,category_id)
+                );
+                CREATE INDEX idx_metadata_assignment_target ON metadata_assignments(target_type,target_id);
+                CREATE INDEX idx_metadata_assignment_category ON metadata_assignments(category_id,target_type,target_id);
+                CREATE TABLE metadata_exceptions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+                    category_id INTEGER NOT NULL REFERENCES metadata_categories(id) ON DELETE RESTRICT,
+                    action TEXT NOT NULL CHECK(action IN ('exclude','include')), locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN (0,1)),
+                    source TEXT NOT NULL DEFAULT 'manual', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                    UNIQUE(media_id,category_id)
+                );
+                CREATE INDEX idx_metadata_exceptions_media ON metadata_exceptions(media_id,action);
+                CREATE TABLE metadata_scale_values (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, target_type TEXT NOT NULL CHECK(target_type IN ('series','episode','movie','bumper','call')),
+                    target_id TEXT NOT NULL, dimension_id INTEGER NOT NULL REFERENCES metadata_dimensions(id) ON DELETE RESTRICT,
+                    value REAL NOT NULL, source TEXT NOT NULL CHECK(source IN ('manual','inherited','scanner','tmdb','gemini','import','preset')),
+                    locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN (0,1)), approved INTEGER NOT NULL DEFAULT 1 CHECK(approved IN (0,1)),
+                    updated_at INTEGER NOT NULL, UNIQUE(target_type,target_id,dimension_id)
+                );
+                CREATE INDEX idx_metadata_scale_target ON metadata_scale_values(target_type,target_id,dimension_id);
+                CREATE TABLE metadata_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
+                    operation TEXT NOT NULL, before_json TEXT NOT NULL, after_json TEXT NOT NULL, version_after INTEGER NOT NULL DEFAULT 1,
+                    created_at INTEGER NOT NULL, undone_at INTEGER
+                );
+                CREATE INDEX idx_metadata_history_batch ON metadata_history(batch_id,id);
+                CREATE INDEX idx_metadata_history_target ON metadata_history(target_type,target_id,created_at);
+                CREATE TABLE metadata_target_versions (
+                    target_type TEXT NOT NULL, target_id TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(target_type,target_id)
+                );
+                CREATE TABLE metadata_characters (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, original_name TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '', image_path TEXT, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+                    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE metadata_character_synonyms (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, character_id INTEGER NOT NULL REFERENCES metadata_characters(id) ON DELETE CASCADE,
+                    synonym TEXT NOT NULL, normalized TEXT NOT NULL, language TEXT NOT NULL DEFAULT 'pt-BR',
+                    UNIQUE(character_id,normalized,language)
+                );
+                CREATE INDEX idx_character_synonyms_normalized ON metadata_character_synonyms(normalized);
+                CREATE TABLE metadata_series_characters (
+                    slug TEXT NOT NULL REFERENCES metadata_series(slug) ON DELETE CASCADE,
+                    character_id INTEGER NOT NULL REFERENCES metadata_characters(id) ON DELETE CASCADE,
+                    role TEXT NOT NULL DEFAULT 'cast', PRIMARY KEY(slug,character_id)
+                );
+                CREATE TABLE metadata_content_characters (
+                    target_type TEXT NOT NULL CHECK(target_type IN ('episode','movie','bumper','call')), target_id TEXT NOT NULL,
+                    character_id INTEGER NOT NULL REFERENCES metadata_characters(id) ON DELETE CASCADE,
+                    source TEXT NOT NULL DEFAULT 'manual', locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN (0,1)),
+                    PRIMARY KEY(target_type,target_id,character_id)
+                );
+                CREATE INDEX idx_content_characters_character ON metadata_content_characters(character_id,target_type,target_id);
+                CREATE TRIGGER metadata_character_target_insert BEFORE INSERT ON metadata_content_characters BEGIN
+                  SELECT CASE WHEN NEW.target_type='episode' AND NOT EXISTS(SELECT 1 FROM media WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown episode target') END;
+                  SELECT CASE WHEN NEW.target_type='movie' AND NOT EXISTS(SELECT 1 FROM filmes WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown movie target') END;
+                  SELECT CASE WHEN NEW.target_type='bumper' AND NOT EXISTS(SELECT 1 FROM bumpers WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown bumper target') END;
+                  SELECT CASE WHEN NEW.target_type='call' AND NOT EXISTS(SELECT 1 FROM chamadas WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown call target') END;
+                END;
+                CREATE TABLE programming_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL DEFAULT '',
+                    weight REAL NOT NULL DEFAULT 1 CHECK(weight>=0), min_repeat_hours REAL, max_consecutive INTEGER,
+                    allow_marathon INTEGER NOT NULL DEFAULT 0 CHECK(allow_marathon IN (0,1)), prefer_continuity INTEGER NOT NULL DEFAULT 0 CHECK(prefer_continuity IN (0,1)),
+                    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE programming_profile_stations (
+                    profile_id INTEGER NOT NULL REFERENCES programming_profiles(id) ON DELETE CASCADE,
+                    station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE, PRIMARY KEY(profile_id,station_id)
+                );
+                CREATE TABLE programming_profile_weights (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id INTEGER NOT NULL REFERENCES programming_profiles(id) ON DELETE CASCADE,
+                    dimension_id INTEGER REFERENCES metadata_dimensions(id) ON DELETE CASCADE,
+                    category_id INTEGER REFERENCES metadata_categories(id) ON DELETE CASCADE,
+                    slot TEXT NOT NULL DEFAULT 'any' CHECK(slot IN ('any','morning','afternoon','evening','night','dawn','event')),
+                    weekday INTEGER CHECK(weekday BETWEEN 0 AND 6), factor REAL NOT NULL CHECK(factor>=0 AND factor<=1000),
+                    rule TEXT NOT NULL DEFAULT 'preference' CHECK(rule IN ('preference','require','exclude')),
+                    CHECK((dimension_id IS NOT NULL) OR (category_id IS NOT NULL))
+                );
+                CREATE INDEX idx_profile_weights_profile ON programming_profile_weights(profile_id,slot,weekday);
+                CREATE TABLE metadata_presets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL DEFAULT '',
+                    mode TEXT NOT NULL DEFAULT 'add' CHECK(mode IN ('add','replace')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE metadata_preset_categories (
+                    preset_id INTEGER NOT NULL REFERENCES metadata_presets(id) ON DELETE CASCADE,
+                    category_id INTEGER NOT NULL REFERENCES metadata_categories(id) ON DELETE RESTRICT, PRIMARY KEY(preset_id,category_id)
+                );
+                CREATE TABLE metadata_preset_scales (
+                    preset_id INTEGER NOT NULL REFERENCES metadata_presets(id) ON DELETE CASCADE,
+                    dimension_id INTEGER NOT NULL REFERENCES metadata_dimensions(id) ON DELETE RESTRICT,
+                    value REAL NOT NULL, PRIMARY KEY(preset_id,dimension_id)
+                );
+                CREATE TABLE metadata_suggestions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
+                    dimension_id INTEGER REFERENCES metadata_dimensions(id) ON DELETE SET NULL,
+                    category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+                    previous_value TEXT, suggested_value TEXT NOT NULL, evidence_json TEXT NOT NULL DEFAULT '[]',
+                    reasoning TEXT NOT NULL DEFAULT '', source TEXT NOT NULL CHECK(source IN ('scanner','tmdb','gemini','import')),
+                    state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','approved','rejected','ignored','applied','conflict')),
+                    analyzed_version INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                CREATE INDEX idx_metadata_suggestions_review ON metadata_suggestions(state,source,created_at);
+                CREATE TABLE metadata_event_windows (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER NOT NULL REFERENCES metadata_categories(id) ON DELETE CASCADE,
+                    start_date TEXT, end_date TEXT, recurring_month INTEGER CHECK(recurring_month BETWEEN 1 AND 12),
+                    recurring_day INTEGER CHECK(recurring_day BETWEEN 1 AND 31), notes TEXT NOT NULL DEFAULT '',
+                    CHECK((start_date IS NOT NULL AND end_date IS NOT NULL AND end_date>=start_date) OR recurring_month IS NOT NULL)
+                );
+                CREATE TABLE metadata_technical_values (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, target_type TEXT NOT NULL CHECK(target_type IN ('episode','movie','bumper','call')),
+                    target_id TEXT NOT NULL, property_key TEXT NOT NULL, value TEXT NOT NULL,
+                    source TEXT NOT NULL CHECK(source IN ('manual','scanner','import')), subjective INTEGER NOT NULL DEFAULT 0 CHECK(subjective IN (0,1)),
+                    locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN (0,1)), updated_at INTEGER NOT NULL, UNIQUE(target_type,target_id,property_key)
+                );
+                CREATE INDEX idx_metadata_technical_target ON metadata_technical_values(target_type,target_id,property_key);
+                CREATE TABLE metadata_content_stations (
+                    target_type TEXT NOT NULL CHECK(target_type IN ('series','episode','movie','bumper','call')),
+                    target_id TEXT NOT NULL, station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
+                    relation TEXT NOT NULL CHECK(relation IN ('origin','authorized')), source TEXT NOT NULL DEFAULT 'manual',
+                    PRIMARY KEY(target_type,target_id,station_id,relation)
+                );
+                CREATE TABLE metadata_category_stations (
+                    category_id INTEGER NOT NULL REFERENCES metadata_categories(id) ON DELETE CASCADE,
+                    station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
+                    PRIMARY KEY(category_id,station_id)
+                );
+                CREATE TABLE metadata_related_content (
+                    target_type TEXT NOT NULL CHECK(target_type IN ('episode','movie','bumper','call')),
+                    target_id TEXT NOT NULL, related_type TEXT NOT NULL CHECK(related_type IN ('series','episode','movie','bumper','call')),
+                    related_id TEXT NOT NULL, relation TEXT NOT NULL CHECK(relation IN ('source_program','destination_program','related','sequence','contains')),
+                    PRIMARY KEY(target_type,target_id,related_type,related_id,relation), CHECK(target_type<>related_type OR target_id<>related_id)
+                );
+                CREATE INDEX idx_metadata_related_content ON metadata_related_content(related_type,related_id,relation);
+                CREATE TRIGGER metadata_related_content_validate BEFORE INSERT ON metadata_related_content BEGIN
+                  SELECT CASE WHEN NEW.target_type='episode' AND NOT EXISTS(SELECT 1 FROM media WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown relation source') END;
+                  SELECT CASE WHEN NEW.target_type='movie' AND NOT EXISTS(SELECT 1 FROM filmes WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown relation source') END;
+                  SELECT CASE WHEN NEW.target_type='bumper' AND NOT EXISTS(SELECT 1 FROM bumpers WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown relation source') END;
+                  SELECT CASE WHEN NEW.target_type='call' AND NOT EXISTS(SELECT 1 FROM chamadas WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown relation source') END;
+                  SELECT CASE WHEN NEW.related_type='series' AND NOT EXISTS(SELECT 1 FROM metadata_series WHERE slug=NEW.related_id) THEN RAISE(ABORT,'unknown related series') END;
+                  SELECT CASE WHEN NEW.related_type='episode' AND NOT EXISTS(SELECT 1 FROM media WHERE id=CAST(NEW.related_id AS INTEGER)) THEN RAISE(ABORT,'unknown related episode') END;
+                  SELECT CASE WHEN NEW.related_type='movie' AND NOT EXISTS(SELECT 1 FROM filmes WHERE id=CAST(NEW.related_id AS INTEGER)) THEN RAISE(ABORT,'unknown related movie') END;
+                  SELECT CASE WHEN NEW.related_type='bumper' AND NOT EXISTS(SELECT 1 FROM bumpers WHERE id=CAST(NEW.related_id AS INTEGER)) THEN RAISE(ABORT,'unknown related bumper') END;
+                  SELECT CASE WHEN NEW.related_type='call' AND NOT EXISTS(SELECT 1 FROM chamadas WHERE id=CAST(NEW.related_id AS INTEGER)) THEN RAISE(ABORT,'unknown related call') END;
+                END;
+                CREATE TABLE metadata_episode_relations (
+                    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+                    related_media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+                    relation TEXT NOT NULL CHECK(relation IN ('sequence','crossover','related','part_of')),
+                    sequence_order INTEGER, PRIMARY KEY(media_id,related_media_id,relation), CHECK(media_id<>related_media_id)
+                );
+                CREATE INDEX idx_metadata_episode_sequence ON metadata_episode_relations(media_id,relation,sequence_order);
+                CREATE TRIGGER metadata_media_cleanup AFTER DELETE ON media BEGIN
+                  DELETE FROM metadata_assignments WHERE target_type='episode' AND target_id=CAST(OLD.id AS TEXT);
+                  DELETE FROM metadata_scale_values WHERE target_type='episode' AND target_id=CAST(OLD.id AS TEXT);
+                  DELETE FROM metadata_content_characters WHERE target_type='episode' AND target_id=CAST(OLD.id AS TEXT);
+                  DELETE FROM metadata_technical_values WHERE target_type='episode' AND target_id=CAST(OLD.id AS TEXT);
+                  DELETE FROM metadata_content_stations WHERE target_type='episode' AND target_id=CAST(OLD.id AS TEXT);
+                END;
+
+                CREATE TRIGGER metadata_assignments_target_insert BEFORE INSERT ON metadata_assignments BEGIN
+                  SELECT CASE WHEN NEW.target_type='series' AND NOT EXISTS(SELECT 1 FROM metadata_series WHERE slug=NEW.target_id) THEN RAISE(ABORT,'unknown series target') END;
+                  SELECT CASE WHEN NEW.target_type='episode' AND NOT EXISTS(SELECT 1 FROM media WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown episode target') END;
+                  SELECT CASE WHEN NEW.target_type='movie' AND NOT EXISTS(SELECT 1 FROM filmes WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown movie target') END;
+                  SELECT CASE WHEN NEW.target_type='bumper' AND NOT EXISTS(SELECT 1 FROM bumpers WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown bumper target') END;
+                  SELECT CASE WHEN NEW.target_type='call' AND NOT EXISTS(SELECT 1 FROM chamadas WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown call target') END;
+                END;
+                CREATE TRIGGER metadata_assignments_target_update BEFORE UPDATE OF target_type,target_id ON metadata_assignments BEGIN
+                  SELECT CASE WHEN NEW.target_type='series' AND NOT EXISTS(SELECT 1 FROM metadata_series WHERE slug=NEW.target_id) THEN RAISE(ABORT,'unknown series target') END;
+                  SELECT CASE WHEN NEW.target_type='episode' AND NOT EXISTS(SELECT 1 FROM media WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown episode target') END;
+                  SELECT CASE WHEN NEW.target_type='movie' AND NOT EXISTS(SELECT 1 FROM filmes WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown movie target') END;
+                  SELECT CASE WHEN NEW.target_type='bumper' AND NOT EXISTS(SELECT 1 FROM bumpers WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown bumper target') END;
+                  SELECT CASE WHEN NEW.target_type='call' AND NOT EXISTS(SELECT 1 FROM chamadas WHERE id=CAST(NEW.target_id AS INTEGER)) THEN RAISE(ABORT,'unknown call target') END;
+                END;
+
+                INSERT INTO metadata_dimensions(key,name,kind,inheritable,multiple,min_value,max_value,sort_order,created_at,updated_at)
+                VALUES
+                  ('genre','Gênero','categories',1,1,NULL,NULL,10,unixepoch()*1000,unixepoch()*1000),
+                  ('mood','Atmosfera','categories',1,1,NULL,NULL,20,unixepoch()*1000,unixepoch()*1000),
+                  ('theme','Temática','categories',1,1,NULL,NULL,30,unixepoch()*1000,unixepoch()*1000),
+                  ('setting','Ambiente e cenário','categories',1,1,NULL,NULL,40,unixepoch()*1000,unixepoch()*1000),
+                  ('visual_era','Era e identidade visual','categories',1,1,NULL,NULL,50,unixepoch()*1000,unixepoch()*1000),
+                  ('weather','Clima mostrado','categories',0,1,NULL,NULL,60,unixepoch()*1000,unixepoch()*1000),
+                  ('special_event','Evento especial','categories',0,1,NULL,NULL,70,unixepoch()*1000,unixepoch()*1000),
+                  ('narrative','Característica narrativa','categories',0,1,NULL,NULL,80,unixepoch()*1000,unixepoch()*1000),
+                  ('bumper_function','Função de bumper/chamada','categories',0,1,NULL,NULL,90,unixepoch()*1000,unixepoch()*1000),
+                  ('energy','Energia','scale',1,0,1,5,100,unixepoch()*1000,unixepoch()*1000),
+                  ('action','Ação','scale',1,0,1,5,110,unixepoch()*1000,unixepoch()*1000),
+                  ('humor','Humor','scale',1,0,1,5,120,unixepoch()*1000,unixepoch()*1000),
+                  ('suspense','Suspense','scale',1,0,1,5,130,unixepoch()*1000,unixepoch()*1000),
+                  ('horror','Terror','scale',1,0,1,5,140,unixepoch()*1000,unixepoch()*1000),
+                  ('emotion','Carga emocional','scale',1,0,1,5,150,unixepoch()*1000,unixepoch()*1000),
+                  ('complexity','Complexidade narrativa','scale',1,0,1,5,160,unixepoch()*1000,unixepoch()*1000),
+                  ('technical','Características técnicas','technical',0,1,NULL,NULL,170,unixepoch()*1000,unixepoch()*1000);
+            `);
+            const defaults: Record<string,string[]> = {
+                genre:['Comédia','Aventura','Ação','Terror','Suspense','Mistério','Fantasia','Ficção científica','Drama','Romance','Educativo','Documentário','Musical','Super-heróis','Humor absurdo','Humor físico'],
+                mood:['Alegre','Relaxante','Aconchegante','Nostálgico','Assustador','Sombrio','Misterioso','Melancólico','Emocionante','Surreal','Bizarro','Caótico','Agitado','Engraçado','Reflexivo','Noturno','Leve','Tenso'],
+                theme:['Amizade','Família','Escola','Trabalho','Romance','Ciência','Tecnologia','Videogames','Esportes','Natureza','Espaço','Monstros','Fantasmas','Alienígenas','Viagem no tempo','Magia','Superpoderes','Mistério','Investigação','Cotidiano','Férias','Competição','Música','Alimentação','Animais','Invenções'],
+                setting:['Cidade','Escola','Casa','Bairro','Floresta','Praia','Fazenda','Campo','Laboratório','Parque','Shopping','Restaurante','Espaço','Deserto','Oceano','Montanha','Mundo fantástico','Futuro','Passado'],
+                visual_era:['Checkerboard','Powerhouse','CN City','Noods','Check It','Dimensional','Redraw Your World','Clássico','Anos 80','Anos 90','Anos 2000','Anos 2010','Anos 2020'],
+                weather:['Ensolarado','Chuvoso','Nublado','Tempestade','Frio','Calor','Neve','Verão','Inverno','Outono','Primavera','Amanhecer','Dia','Entardecer','Noite','Madrugada'],
+                special_event:['Natal','Ano-Novo','Halloween','Páscoa','Carnaval','Dia das Crianças','Dia dos Namorados','Festas juninas','Férias escolares','Volta às aulas','Aniversário','Dia das Mães','Dia dos Pais','Sexta-feira 13'],
+                narrative:['Episódio independente','História contínua','Piloto','Especial','Crossover','Episódio musical','Episódio duplo','Parte de uma sequência','Final de temporada','Final de série','Retrospectiva','Introdução de personagem','Arco narrativo'],
+                bumper_function:['Institucional','Identificação da emissora','Já voltamos','Estamos de volta','Agora','A seguir','Daqui a pouco','Transição','Abertura de bloco','Encerramento de bloco','Encerramento de programa','Comercial fictício','Interprograma','Chamada','Especial de evento','Genérico']
+            };
+            const dimension = db.prepare('SELECT id FROM metadata_dimensions WHERE key=?');
+            const insertCategory = db.prepare('INSERT INTO metadata_categories(dimension_id,key,name,created_at,updated_at) VALUES(?,?,?,?,?)');
+            const slug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+            const now = Date.now();
+            for (const [key, names] of Object.entries(defaults)) {
+                const id = (dimension.get(key) as {id:number}).id;
+                for (const name of names) insertCategory.run(id,slug(name),name,now,now);
+            }
+        },
+    },
+    {
+        version: 7,
+        name: 'saved_metadata_filters',
+        up(db) {
+            db.exec(`
+                CREATE TABLE metadata_saved_filters (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+                    target_type TEXT CHECK(target_type IN ('series','episode','movie','bumper','call')),
+                    dimension_id INTEGER REFERENCES metadata_dimensions(id) ON DELETE SET NULL,
+                    mode TEXT NOT NULL CHECK(mode IN ('any','all','none','unclassified')),
+                    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE metadata_saved_filter_categories (
+                    filter_id INTEGER NOT NULL REFERENCES metadata_saved_filters(id) ON DELETE CASCADE,
+                    category_id INTEGER NOT NULL REFERENCES metadata_categories(id) ON DELETE CASCADE,
+                    PRIMARY KEY(filter_id,category_id)
+                );
+            `);
+        },
+    },
 ];
 
 /** Apply pending migrations only after a SQLite online backup of the current database. */

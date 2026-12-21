@@ -37,7 +37,7 @@ test('migrates a v5-shaped database without losing legacy rows and is repeatable
         assert.throws(() => db.prepare('INSERT INTO station_series (station_id, slug_serie, created_at) VALUES (?, ?, ?)').run('missing-station', 'serie-a', 1));
 
         await applyMigrations(db, dbPath);
-        assert.equal((db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as any).n, 5);
+        assert.equal((db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as any).n, 7);
         assert.equal(fs.readdirSync(directory).filter(file => file.endsWith('.bak')).length, 1);
     } finally {
         db.close();
@@ -62,7 +62,7 @@ test('upgrades a database with v1 and v2 already recorded, then safely reapplies
         assert.equal((db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as any).n, 2);
         await applyMigrations(db, dbPath);
         await applyMigrations(db, dbPath);
-        assert.equal((db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as any).n, 5);
+        assert.equal((db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as any).n, 7);
         assert.deepEqual(db.pragma('foreign_key_check'), []);
         assert.ok((db.pragma('table_info(episode_match_candidates)') as any[]).some(column=>column.name==='catalog_episode_id'));
         assert.equal((db.prepare('SELECT station_id FROM schedule WHERE id = 22').get() as any).station_id, 'station-cartoon-network');

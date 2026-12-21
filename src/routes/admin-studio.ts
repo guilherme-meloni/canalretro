@@ -41,7 +41,27 @@ export function adminStudioRoutes(options: Options): FastifyPluginAsync {
             if (!query.success) return reply.code(400).send({ error: 'Paginação inválida' });
             const q = String((request.query as any)?.q || '').trim().slice(0, 160);
             const config = options.getConfig();
-            const terms = q ? Object.entries(config.series).filter(([slug, series]) => `${slug} ${series.nome}`.toLocaleLowerCase('pt-BR').includes(q.toLocaleLowerCase('pt-BR'))) : Object.entries(config.series);
+            const input = request.query as any;
+            const mode = input.mode as string | undefined;
+            const dimension = typeof input.dimension === 'string' ? input.dimension : undefined;
+            const rawIds = typeof input.categoryIds === 'string' && input.categoryIds ? input.categoryIds.split(',') : [];
+            const categoryIds = rawIds.map(Number);
+            if (mode && !['any','all','none','unclassified'].includes(mode)) return reply.code(400).send({ error: 'Modo de filtro inválido' });
+            if (rawIds.length > 300 || categoryIds.some((id: number) => !Number.isSafeInteger(id) || id < 1)) return reply.code(400).send({ error: 'Categorias inválidas' });
+            if (mode && ['any','all'].includes(mode) && !categoryIds.length) return reply.code(400).send({ error: 'Selecione ao menos uma categoria' });
+            if (dimension && !options.db.prepare('SELECT 1 FROM metadata_dimensions WHERE key=?').get(dimension)) return reply.code(400).send({ error: 'Dimensão inválida' });
+            let terms = Object.entries(config.series);
+            if (q) terms = terms.filter(([slug, series]) => `${slug} ${series.nome}`.toLocaleLowerCase('pt-BR').includes(q.toLocaleLowerCase('pt-BR')));
+            if (mode) {
+                const bySlug = options.db.prepare(`SELECT s.slug,
+                  SUM(CASE WHEN a.approved=1 AND (? IS NULL OR d.key=?) THEN 1 ELSE 0 END) AS assigned,
+                  SUM(CASE WHEN a.approved=1 AND a.category_id IN (${categoryIds.length ? categoryIds.map(()=>'?').join(',') : 'NULL'}) THEN 1 ELSE 0 END) AS matched
+                  FROM metadata_series s LEFT JOIN metadata_assignments a ON a.target_type='series' AND a.target_id=s.slug
+                  LEFT JOIN metadata_categories c ON c.id=a.category_id LEFT JOIN metadata_dimensions d ON d.id=c.dimension_id
+                  GROUP BY s.slug`).all(dimension ?? null, dimension ?? null, ...categoryIds) as any[];
+                const keep = new Set(bySlug.filter(row => mode === 'any' ? row.matched > 0 : mode === 'all' ? row.matched >= categoryIds.length : mode === 'none' ? row.matched === 0 : row.assigned === 0).map(row => row.slug));
+                terms = terms.filter(([slug]) => keep.has(slug));
+            }
             const total = terms.length;
             const rows = terms.slice(query.data.offset, query.data.offset + query.data.limit).map(([slug, series]) => {
                 const count = options.db.prepare('SELECT COUNT(*) AS total, COUNT(DISTINCT temporada) AS seasons FROM media WHERE slug_serie=?').get(slug) as any;

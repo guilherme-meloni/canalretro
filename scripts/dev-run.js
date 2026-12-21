@@ -34,8 +34,8 @@ const proxy = useLocalProxy ? net.createServer(client => {
     client.on('error', () => upstream.destroy()); upstream.on('error', () => client.destroy());
 }) : null;
 proxy?.on('error', error => {
-    console.error(`Proxy local não iniciou: ${error.message}`);
-    if (child.exitCode === null) child.kill('SIGTERM');
+    console.error(`Proxy local indisponível em 127.0.0.1:${port}: ${error.message}; mantendo o bind Tailscale.`);
+    try { fs.writeFileSync(metadataPath, JSON.stringify({ host: address.host, source: address.source, tailscaleIP: address.tailscaleIP, port, localhostProxy: false }), { mode: 0o600 }); } catch {}
 });
 let shuttingDown = false;
 function cleanup(signal) {

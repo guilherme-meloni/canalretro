@@ -1,5 +1,9 @@
 # Auditoria e arquitetura alvo v6
 
+## Fase 5 — classificação
+
+Migration v6 e `CategorizationService` oferecem vocabulário relacional, herança por consulta, exceções por episódio, escalas, revisão futura, histórico/versionamento, perfis e presets. As rotas Fastify são plugin autenticado separado. A UI Studio mantém HTML/CSS/JS aprovado e adiciona Organização/Classificação. O scheduler não consome perfil ainda. Detalhes e contratos em `CATEGORIZACAO.md`.
+
 ## Estado encontrado
 - Servidor: Fastify em `src/index.ts`; serviços instanciados no processo principal.
 - Banco: `data/canalretro.db`, better-sqlite3, WAL. `src/init-db.ts` cria `schedule`, `media`, `filmes`, `bumpers`, `chamadas`, `serie_channels`; não há migrations versionadas. As tabelas não têm integridade referencial abrangente.

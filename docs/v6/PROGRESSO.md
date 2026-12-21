@@ -1,5 +1,19 @@
 # CanalRetro 6.0 — Progresso
 
+## Fase 5 — categorização relacional (implementada; aguarda revisão visual do usuário)
+- [x] Migrations v6–v7 em fixtures temporárias: dimensões iniciais, categorias editáveis, sinônimos, hierarquia e filtros favoritos persistidos.
+- [x] Serviço central de atribuições, herança série→episódio sob demanda, exceções, escalas, locks, origem, presets, personagens, perfis e histórico/undo de lote com versionamento concorrente.
+- [x] Rotas administrativas protegidas, filtros paginados, período de evento, associação a emissoras, dados técnicos e relações narrativas.
+- [x] Studio: seção Organização (categorias/personagens/perfis/presets), aba de classificação de séries, filtros de biblioteca paginados no servidor e seleção/lote de adição na página atual de episódios.
+- [x] `npm run build:dev` e `npm test`: 13 arquivos de teste, 0 falhas; regressão da paginação filtrada coberta por `admin-studio.test.ts`.
+- [x] Benchmark em banco temporário com 2.000 episódios: 2.000 resoluções ~653 ms, busca ~0,75 ms, SQLite 638.976 B, heap completo do runner ~221,5 MB.
+- [x] UI verificada em Chromium e Firefox, quatro resoluções, sem exceção JS nem overflow horizontal; screenshots em `/tmp/canalretro-studio-repro/fase5-*.png`.
+- [x] Migration v6 aplicada somente ao `.dev-v6`: versões 1–6, 17 dimensões/151 categorias, `foreign_key_check` vazio. Usuário confirmou acesso pelo Tailscale em 100.89.81.37:3001.
+- [x] Migrations v6/v7 aplicadas somente ao DEV; 17 dimensões, 151 categorias, 0 atribuições reais e `foreign_key_check` vazio.
+- [ ] Não fazer commit até aprovação visual; não iniciar Fase 6.
+
+Ver `docs/v6/CATEGORIZACAO.md` para o schema/API e lacunas funcionais atuais.
+
 - [x] Início da Fase 0: leitura do README e levantamento inicial.
 - [x] Confirmado branch `Frajo`, HEAD `6b990b82b65827332d743665dcb9fa8dccdafcda`, árvore limpa.
 - [x] Mapeados schema inicial, scanner e endpoints principais.
@@ -52,7 +66,7 @@ Fase 1 concluída em código; migrations foram exercitadas somente em bancos tem
 
 Estado Fase 3: implementação local validada por fixtures, além da integração real informada para Futurama. O registro antigo de falha de rede descreve o executor durante a primeira validação e está superado para Futurama; não é evidência de que as seis outras séries estejam ligadas.
 
-## Fase 4 — CanalRetro Studio (implementada, sem commit)
+## Fase 4 — CanalRetro Studio (checkpoint a522480; registros de validação manual abaixo)
 - [x] Auditoria do protótipo e mapa de telas/endpoints em `ADMIN.md`.
 - [x] Extrair HTML/CSS/JS do protótipo para `public/admin/`, preservar identidade e organizar módulos sem framework.
 - [x] Cliente central de API, autenticação/login/setup/logout e navegação/atalhos.
@@ -61,7 +75,7 @@ Estado Fase 3: implementação local validada por fixtures, além da integraçã
 - [x] Adicionar rotas mínimas para logout, resumo, biblioteca/episódios, locks, configuração sanitizada e grade; API de edição usa revisão/histórico existente.
 - [x] Testes de API novos cobrem autenticação, segredo, paginação, edição/lock e atualização parcial de configuração.
 - [x] Reproduzir/corrigir tela preta com Playwright temporário em Chromium e Firefox: 1366×768, 1920×1080, 2560×1080 e 390×844; login errado/correto, reload autenticado, logout/relogin, navegação e falha de API.
-- [ ] Teste manual do usuário no Firefox pelo Tailscale, incluindo player/stream real e fluxos administrativos que escrevem dados.
-- [ ] Revisão visual do usuário antes de qualquer commit da interface.
+- [x] Revisão visual aprovada pelo usuário e checkpoint local a522480, sem push.
+- [ ] Playback FFmpeg/stream end-to-end ainda requer validação manual.
 
-Estado atual: Playwright Chromium e Firefox passaram em 4 viewports; `npm run build:dev` passou; `npm test` passou (12 arquivos, 0 falhas); diff checks passaram. A interface continua sem commit. Usuário ainda deve conferir playback/stream real e operações que escrevem no DB pelo Firefox via Tailscale. Não avançar para Fase 5.
+Registro da validação prévia ao checkpoint: Playwright Chromium e Firefox passaram em 4 viewports; build e 12 arquivos de teste passaram. O estado vigente Fase 5 está no início deste documento.

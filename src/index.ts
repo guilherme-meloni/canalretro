@@ -21,6 +21,7 @@ import { stationAdminRoutes } from './routes/admin-stations';
 import { MultiStationScheduler } from './services/multi-station-scheduler';
 import { adminTmdbRoutes } from './routes/admin-tmdb';
 import { adminStudioRoutes } from './routes/admin-studio';
+import { adminCategorizationRoutes } from './routes/admin-categorization';
 
 const configPath = process.env.CANALRETRO_CONFIG_PATH || path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
@@ -666,6 +667,7 @@ server.register(adminStudioRoutes({ db, getConfig: () => config, saveConfig: nex
     config = next;
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
 } }));
+server.register(adminCategorizationRoutes({ db, series: config.series }));
 
 server.post('/api/admin/rescan', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');

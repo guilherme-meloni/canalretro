@@ -3,7 +3,13 @@
 ## Estado atual
 `npm test` usa `node:test` com `ts-node/register`.
 
-## ESTADO ATUAL — retomada da tela preta
+## Fase 5 — novos casos e medições
+
+`tests/categorization.test.ts` tem sete testes e usa DB temporário para migrations v6/v7, dimensões/categorias/seeds, integridade de target, hierarquia sem ciclos, herança dinâmica e exceção/restauração, lote/versionamento/undo, perfis com fator relativo, autenticação da API, escrita de metadados, merge/sinônimos e filtros persistidos. `tests/admin-studio.test.ts` cobre filtro de categoria paginado no servidor.
+
+Dataset sintético: 2.000 linhas `media`, uma classificação no nível da série. Medição observada: 2.000 resoluções individuais ~653 ms; busca paginada ~0,75 ms; SQLite 638.976 bytes; heap do processo completo de testes ~221,5 MB. Heap inclui `node:test`/ts-node e não é memória incremental atribuível à categorização. Fixture não contém arquivos físicos nem DB real.
+
+## REGISTRO HISTÓRICO — retomada da tela preta
 
 12 arquivos de teste TS cobrem APIs, scanner, schedulers, TMDB, bind Tailscale e regressões do shell/login. Nesta retomada: `npm run build:dev` passou; `npm test` passou (12 arquivos, 0 falhas); `git diff --check` e `git diff --cached --check` passaram. O teste visual foi executado com Chromium e Firefox em ambiente/credencial temporários.
 

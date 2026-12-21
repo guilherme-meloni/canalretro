@@ -1,5 +1,19 @@
 # Banco de dados v6
 
+## Estado atual — migrations v6–v7 (Fase 5)
+
+`src/db/migrations.ts` contém v1–v7. A migration v6 implementa `metadata_dimensions`, `metadata_categories`, `metadata_synonyms`, `metadata_series`, `metadata_assignments`, `metadata_exceptions`, `metadata_scale_values`, `metadata_history`, `metadata_target_versions`, tabelas de personagem, `programming_profiles` e pesos, presets, contrato `metadata_suggestions`, períodos de evento, valores técnicos, relação conteúdo/emissora e relações narrativas de episódios. A v7 cria filtros salvos e seus vínculos normalizados com categorias. v6 e v7 foram aplicadas somente ao DEV; o `foreign_key_check` está vazio. Nenhuma classificação foi atribuída aos itens reais.
+
+Séries usam slug estável e são sincronizadas da configuração v6. IDs dos tipos de conteúdo legado são validados por triggers; categorias ligam-se a emissoras sem duplicar `stations`. Herança não gera linhas por episódio. `metadata_exceptions` registra exceção por `media.id`; categoria efetiva é calculada pelo serviço. Histórico guarda snapshots JSON de relações para reversão, enquanto as relações efetivas permanecem normalizadas.
+
+### Mapa das dimensões iniciais
+
+Categorias: gênero, atmosfera, temática, cenário, era visual, clima mostrado, evento especial, narrativa e função de bumper/chamada. Escalas 1–5: energia, ação, humor, suspense, terror, carga emocional e complexidade. A dimensão técnica admite propriedades consultáveis não categóricas. Ausência é NULL/linha ausente e não equivale a zero.
+
+### Perfil e programação
+
+Pesos são fatores relativos em `programming_profile_weights` (0–1000; 100 neutro, 200 dobra). Slots/dia/regras têm linhas próprias. Perfis ficam desligados do scheduler até a Fase 9; grade vigente não é alterada.
+
 ## Base atual
 Schema criado em `src/init-db.ts`: `schedule`, `media`, `filmes`, `bumpers`, `chamadas`, `serie_channels`. WAL habilitado. Hoje a inicialização usa `CREATE TABLE IF NOT EXISTS` e uma alteração ad hoc de `schedule.canal`; não há tabela de versão. `schedule.media_id` pode apontar para `media` ou `filmes` conforme tipo/canal.
 

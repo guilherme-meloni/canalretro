@@ -1,5 +1,11 @@
 # CanalRetro Studio — auditoria e integração administrativa
 
+## Fase 5 — Organização
+
+Menu `Organização` contém abas de categorias, personagens, perfis de programação e presets. A página de uma série ganhou aba `Classificação` com dimensões recolhíveis, seleção de categorias herdáveis, impacto de episódios/exceções e controles de escala. A lista de episódios oferece seleção da página atual e prévia/aplicação em lote de adição de categorias. O endpoint de lote aceita até 5.000 targets/version tokens; a UI não envia todas as páginas nem oferece “todos os resultados”.
+
+Rotas de metadados autenticadas estão em `docs/v6/CATEGORIZACAO.md`. O servidor sincroniza slugs da configuração ao criar o plugin. A tela não mostra valores fictícios. Presets já permitem criar, editar, duplicar, aplicar com confirmação e excluir; perfis permitem editar valores gerais e regras de peso. A UI ainda não expõe todos os alvos/operações de lote nem edição de eventos/técnicos/emissoras. O perfil não altera programação vigente (Fase 9). A Fase 6 não chama Gemini.
+
 ## Referência visual
 
 O HTML aprovado foi encontrado na raiz como `canalretro-studio.html` (46 KB), embora a transferência cite `referencias/canalretro-studio.html`. Foi mantido intacto e não rastreado. O frontend em `public/admin/` reaproveita a estrutura Gruvbox, as variáveis, fontes e componentes de navegação do protótipo. As páginas são JavaScript puro, sem framework ou etapa de empacotamento.

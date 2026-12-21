@@ -1,5 +1,16 @@
 # CanalRetro Studio — roteiro de validação manual
 
+## Fase 5 — organização e classificação
+
+1. Acesse `Organização` e confira as dimensões iniciais; pesquise por gênero, atmosfera e sinônimo. Crie e edite categoria, cor e pai; tente fazer ciclo e duplicar sinônimo na mesma dimensão.
+2. Abra uma série e sua aba `Classificação`. Associe categorias herdáveis, confirme quantidade de episódios/exceções e confira um episódio efetivo via API. Remova uma categoria num episódio, altere o padrão da série e verifique que a exceção persiste; restaure a herança.
+3. Ajuste uma escala de série e abra novamente para conferir valor/origem; valores desconhecidos devem continuar sem classificação. Compare temporada/episódio e não renomeie arquivos físicos.
+4. Na lista paginada, marque alguns episódios e use classificação em lote. Confira os exemplos, conflitos e locks na prévia. Aplique e use undo via API enquanto a versão não mudar; simule edição concorrente e confirme HTTP 409.
+5. Crie personagem, associe série e registre aparição somente em episódio(s) escolhido(s). Elenco de série não deve virar aparição automática.
+6. Crie um preset em modo adicionar/substituir e um perfil com fator 200 em slot noturno. Confira que a prévia do perfil explica os fatores e que a grade vigente não muda.
+7. Valide categorias de bumper/chamada, origem e autorização por emissora, períodos de evento, propriedades técnicas e relações narrativas pelas rotas autenticadas. Não execute FFprobe em lote.
+8. Verifique que sugestões futuras estão vazias, Gemini não é chamado e mudanças aguardam confirmação.
+
 ## Iniciar somente o desenvolvimento
 
 ```sh
@@ -55,3 +66,9 @@ Compare com `canalretro-studio.html` em 1366×768, 1920×1080 e 390×844. Confer
 Em 2026-12-21, Playwright temporário com Chromium e Firefox executou login incorreto e correto, dashboard com banco vazio, reload autenticado, logout/relogin, navegação e falha HTTP simulada em `/api/admin/stations` com estado de erro e botão Recarregar. Viewports: 1366×768, 1920×1080, 2560×1080 e 390×844. Screenshots e dados de geometria ficam em `/tmp/canalretro-studio-repro/`; o ambiente/senha eram temporários e não tocaram `.dev-v6`.
 
 A validação automatizada confirma o shell e o fallback de erro. Ainda cabe ao usuário conferir no Firefox real pelo Tailscale os recursos audiovisuais/player, o stream e fluxos administrativos com escrita no DB experimental.
+
+## Registro visual Fase 5
+
+Em 2026-12-21, Chromium e Firefox passaram nas quatro resoluções para Organização, abas e Classificação da série. A biblioteca com filtro não classificado, criação/seleção/exclusão de favorito foi testada em Chromium a 1366×768 e 390×844, sem overflow; retornou uma série no DB sintético. Acesso Tailscale foi confirmado pessoalmente pelo usuário.
+
+Chromium e Firefox em 1366×768, 1920×1080, 2560×1080 e 390×844 abriram Organização (categorias, personagens, perfis, presets) e a aba Classificação de uma série sintética. Não houve `pageerror` nem rolagem horizontal. Screenshots `fase5-chromium-*` e `fase5-firefox-*` em `/tmp/canalretro-studio-repro/`. O banco/usuário temporários ficaram em `/tmp/canalretro-fase5-browser`; nenhum segredo ou hash de credencial real foi lido/imprimido.

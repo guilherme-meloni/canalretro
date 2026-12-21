@@ -1,8 +1,23 @@
 # Continuidade CanalRetro v6
 
-## ESTADO ATUAL — 2026-12-21
+## ESTADO ATUAL — 2026-12-21 — Fase 5 implementada, validação final
 
-Esta é a referência vigente; as seções marcadas como registros históricos abaixo preservam fatos de cada momento e não substituem este estado.
+Esta seção prevalece sobre os registros abaixo. A Fase 4 foi commitada localmente em `a522480`. Branch `Frajo`; sem commit/push da Fase 5 e sem avanço para a Fase 6. Produção permanece separada em `TV-prod` e não foi tocada. O usuário confirmou que acessa o Studio pelo Tailscale e que a interface abre; não investigar o HTTP 000 do sandbox nem mexer em rede.
+
+- Fase 5 implementada no código e em validação. Migrations v6 `relational_metadata_categories_and_profiles` e v7 `saved_metadata_filters`; service `src/services/categorization.ts`, rotas autenticadas `src/routes/admin-categorization.ts`, UI `public/admin/js/pages/organization.js` e aba Classificação na série.
+- v6 já estava aplicada ao banco experimental quando a migration v7 foi adicionada; após reiniciar o DEV, versões 1–7 confirmadas, 17 dimensões/151 categorias, `foreign_key_check` vazio e zero associações salvas. Nenhuma classificação foi aplicada ao catálogo real.
+- Escopo implementado: dimensões/categorias/sinônimos/hierarquia/merge, atribuição N:N com origem e lock, herança série→episódio resolvida em consulta, exceções e restauração, escalas, personagem/elenco/aparições, relações de episódio, metadados técnicos/eventos, relação editorial e permissão por emissora, presets, perfis de programação, filtros paginados, sugestões futuras e lotes com versão/undo.
+- UI funcional atual: gerência de categorias/personagens, presets (criar/editar/aplicar/duplicar/excluir), perfis (editar, pesos por contexto), classificação e escalas de série, filtros da biblioteca com paginação no servidor e favoritos, seleção de episódios da página e lote de adição. Limites de operações em massa e campos ainda não expostos estão listados em `CATEGORIZACAO.md`.
+- `npm run build:dev` passou; `npm test` passou 13 arquivos/0 falhas, incluindo filtro persistido e paginação filtrada no servidor. `git diff --check` e `git diff --cached --check` passaram. Benchmark sintético registrado em `TESTES.md`.
+- Chromium e Firefox foram verificados em quatro viewports, sem erros JS ou overflow horizontal. Fluxo de filtro não classificado + favorito testado em Chromium a 1366×768 e 390×844, listando uma série. Screenshots em `/tmp/canalretro-studio-repro/fase5-{chromium,firefox}-*.png`; browser tests usaram usuário/DB temporários e não alteraram as credenciais `.dev-v6`.
+- `npm run dev:status`: ativo PID 171952, bind Tailscale `100.89.81.37:3001`, localhost `127.0.0.1:3001`. O usuário já validou pessoalmente o acesso remoto. APIs administrativas continuam autenticadas.
+- Rodada visual final pós-colapso passou em Chromium e Firefox, quatro viewports, sem pageerror ou overflow horizontal. Capturas em /tmp/canalretro-studio-repro/fase5-*.png.
+- A interface ainda tem operações de lote/campos avançados disponíveis só via serviço/API, listados em `CATEGORIZACAO.md`.
+- Após as verificações, próximo passo é validação manual do usuário de categorias/herança/lotes e revisão visual. Não fazer commit antes da aprovação visual e não iniciar Fase 6.
+
+## Registro histórico — estado antes da conclusão da Fase 4
+
+Os itens abaixo documentam a retomada anterior e foram superados pela seção ESTADO ATUAL acima.
 
 - Branch `Frajo`, HEAD `d3887cc`; Fase 4 implementada e ainda sem commit. Não fazer commit da interface nem avançar para Fase 5.
 - Produção está em `/home/servidor/projetos/TV-prod`, ativa em 3000, systemd habilitado com `Restart=on-failure`; não alterar produção/systemd.
@@ -140,4 +155,5 @@ npm run tmdb:dev -- preview futurama --dry-run
 - A implementação local da Fase 3 está validada pelos testes com fixtures e pelo build, mas a integração externa segue pendente por falha de resolução DNS (`EAI_AGAIN`). Não avançar para a Fase 4.
 - Estado Git final: branch `Frajo`, commit local `4461330 feat(v6): TMDB integration and episode metadata review`, sobre `34e0465`. `retroplay.sh` permanece staged, pessoal e fora do commit. Não houve push.
 - Ambiente de desenvolvimento parado; `npm run dev:status` reportou `.dev-v6` configurado em `127.0.0.1:3001`. Produção permanece separada em `/home/servidor/projetos/TV-prod`, sem acesso nesta validação.
-- Próxima ação exata: no terminal funcional do servidor e dentro do checkout de desenvolvimento, executar os comandos de link/refresh/preview/report em `TMDB-RELATORIO.md`. Apresentar ao usuário os resultados dry-run sem aplicar títulos. Os seis IDs públicos ali listados são candidatos provisórios e precisam da busca autenticada e aprovação individual. Manter `retroplay.sh` fora de commits.
+- Build e suíte passaram: npm run build:dev; npm test 13 arquivos, 0 falhas. Diff checks passaram. Mudanças Fase 5 permanecem sem stage/commit; canalretro-studio.html e retroplay.sh continuam não rastreados.
+- Próxima ação: validação manual do usuário das categorias, herança, lotes e telas de organização. Não fazer commit antes da aprovação visual e não iniciar Fase 6.

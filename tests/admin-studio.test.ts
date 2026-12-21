@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { applyMigrations } from '../src/db/migrations';
 import { adminStudioRoutes } from '../src/routes/admin-studio';
+import { adminCategorizationRoutes } from '../src/routes/admin-categorization';
 
 async function fixture(authenticated=true){
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'canalretro-studio-')),dbPath=path.join(dir,'test.db'),db=new Database(dbPath);
@@ -18,13 +19,25 @@ async function fixture(authenticated=true){
       INSERT INTO media(id,slug_serie,temporada,episodio,titulo,sinopse,caminho_arquivo,duracao_segundos) VALUES(1,'show',1,1,'Old title','old summary','/media/Show S01E01.mkv',1320),(2,'show',1,2,'Second','', '/media/Show S01E02.mkv',1320);`);
     await applyMigrations(db,dbPath);
     const config:any={faixas:{noite:{inicio:'18:00',fim:'00:00'}},series:{show:{slug:'show',nome:'Show',pasta:'/nas/midia/show',faixas:[]}},filmes:{pasta:'/nas/midia/filmes',faixas:[]},bumpers:{},chamadas_path:'/nas/midia/chamadas',admin_password_hash:'private-hash',unknown_option:{preserved:true}};
-    const app=Fastify();app.decorateRequest('session',null);app.addHook('onRequest',async request=>{(request as any).session={authenticated};});app.register(adminStudioRoutes({db,getConfig:()=>config,saveConfig:next=>Object.assign(config,next)}));await app.ready();
+    const app=Fastify();app.decorateRequest('session',null);app.addHook('onRequest',async request=>{(request as any).session={authenticated};});app.register(adminStudioRoutes({db,getConfig:()=>config,saveConfig:next=>Object.assign(config,next)}));app.register(adminCategorizationRoutes({db,series:config.series}));await app.ready();
     return{app,db,config,close:async()=>{await app.close();db.close();fs.rmSync(dir,{recursive:true,force:true});}};
 }
 
 test('Studio API requires a session and never returns the administrator password hash',async()=>{
     const f=await fixture(false);try{assert.equal((await f.app.inject({url:'/api/admin/config'})).statusCode,401);}finally{await f.close();}
     const auth=await fixture();try{const response=await auth.app.inject({url:'/api/admin/config'});assert.equal(response.statusCode,200);assert.equal('admin_password_hash' in response.json(),false);assert.deepEqual(response.json().unknown_option,{preserved:true});}finally{await auth.close();}
+});
+
+test('library category filters paginate matching series on the server',async()=>{
+    const f=await fixture();try{
+        const categoryId=(f.db.prepare("SELECT id FROM metadata_categories WHERE name='Comédia'").get() as any).id;
+        f.db.prepare("INSERT INTO metadata_assignments(target_type,target_id,category_id,source,created_at,updated_at) VALUES('series','show',?,'manual',1,1)").run(categoryId);
+        const filtered=await f.app.inject({url:`/api/admin/library/series?limit=1&mode=any&dimension=genre&categoryIds=${categoryId}`});
+        assert.equal(filtered.statusCode,200);assert.equal(filtered.json().total,1);assert.equal(filtered.json().series[0].slug,'show');
+        const unclassified=await f.app.inject({url:'/api/admin/library/series?mode=unclassified&dimension=genre'});
+        assert.equal(unclassified.statusCode,200);assert.equal(unclassified.json().total,0);
+        assert.equal((await f.app.inject({url:'/api/admin/library/series?mode=invalid'})).statusCode,400);
+    }finally{await f.close();}
 });
 
 test('library pagination and search use real rows; manual edit creates a lock without renaming the file',async()=>{
