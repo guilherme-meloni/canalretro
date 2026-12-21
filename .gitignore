@@ -3,6 +3,12 @@ node_modules/
 
 # Build
 dist/
+android-native/keystore.properties
+android-native/*.jks
+android-native/*.keystore
+android-native/.gradle/
+android-native/**/build/
+android-native/local.properties
 
 # Banco de dados
 data/

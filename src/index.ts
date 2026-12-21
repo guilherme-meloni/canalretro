@@ -64,6 +64,7 @@ server.register(fastifyStatic, {
     root: path.join(__dirname, '../public'),
     prefix: '/',
 });
+server.get('/tv', async (_request, reply) => reply.sendFile('tv/index.html'));
 
 // Cookie & Session
 server.register(fastifyCookie);
@@ -258,6 +259,113 @@ server.get('/api/canais', async () => {
     ];
 });
 
+// API do modo TV. O canal 01 sempre consulta a grade persistida original;
+// os demais canais são playlists virtuais determinísticas do catálogo.
+function tvChannels() {
+    const channels = [
+        { id: 'retro', number: 1, name: 'Canal Retro', type: 'original', accent: '#fabd2f' },
+        { id: 'filmes', number: 2, name: 'Canal Filmes', type: 'movies-linear', accent: '#fe8019' },
+    ];
+    for (const [slug, series] of Object.entries(config.series)) channels.push({
+        id: slug, number: channels.length + 1, name: series.nome, type: 'series',
+        accent: ['#83a598', '#b8bb26', '#d3869b', '#fb4934', '#fabd2f'][channels.length % 5]
+    });
+    return channels;
+}
+const tvReference = 1700000000000;
+function tvHash(value: string) {
+    let h = 2166136261;
+    for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 16777619);
+    return h >>> 0;
+}
+function tvEpisodes() {
+    return db.prepare("SELECT id, slug_serie, titulo, temporada, episodio, sinopse, thumb_path, duracao_segundos, caminho_arquivo FROM media WHERE duracao_segundos > 0 ORDER BY id").all() as any[];
+}
+function tvPlaylist(channel: any, requestedIds?: number[]) {
+    let items = tvEpisodes();
+    if (requestedIds) {
+        const byId = new Map(items.map(item => [item.id, item]));
+        items = requestedIds.map(id => byId.get(id)).filter(Boolean);
+    } else if (channel.type === 'classic') items = items.filter(item => item.temporada != null && item.temporada <= 4);
+    else if (channel.type === 'modern') {
+        const seasons = items.map(item => Number(item.temporada)).filter(Number.isFinite);
+        const threshold = Math.max(1, (seasons.length ? Math.max(...seasons) : 1) - 3);
+        items = items.filter(item => Number(item.temporada) >= threshold);
+    } else if (channel.type === 'editorial' || channel.type === 'radio') items = [];
+    if (channel.type === 'shuffle') items.sort((a, b) => tvHash('canal24h-v1:' + a.id) - tvHash('canal24h-v1:' + b.id) || a.id - b.id);
+    return items;
+}
+function tvVirtualNow(channel: any, now: number, ids?: number[]) {
+    const playlist = tvPlaylist(channel, ids);
+    if (!playlist.length) return { available: false, channel, reason: channel.type === 'editorial' ? 'Seleção editorial ainda não configurada.' : channel.type === 'favorites' ? 'Adicione episódios aos favoritos neste dispositivo.' : 'Este canal ainda não tem conteúdo disponível.' };
+    const durations = playlist.map(item => Math.max(1, Number(item.duracao_segundos)));
+    const total = durations.reduce((sum, duration) => sum + duration, 0);
+    let offset = ((Math.floor((now - tvReference) / 1000) % total) + total) % total;
+    let index = 0;
+    while (offset >= durations[index] && index < durations.length - 1) { offset -= durations[index]; index++; }
+    const item = playlist[index];
+    const start = now - offset * 1000;
+    const next = playlist[(index + 1) % playlist.length];
+    return { available: true, channel, program: item, next, start, end: start + durations[index] * 1000, position: offset, duration: durations[index], playlistId: channel.id + ':v1:' + item.id + ':' + (start - offset * 1000) };
+}
+server.get('/api/tv/catalog', async () => ({
+    serverTime: Date.now(),
+    channels: tvChannels().map(channel => ({ ...channel, enabled: true })),
+    episodes: tvEpisodes().map(({ caminho_arquivo, ...item }) => item),
+}));
+server.get('/api/tv/now/:channelId', async (request, reply) => {
+    const { channelId } = request.params as { channelId: string };
+    const channel = tvChannels().find(item => item.id === channelId);
+    if (!channel) return reply.code(404).send({ error: 'Canal não encontrado' });
+    const now = Date.now();
+    if (channel.type === 'movies-linear') {
+        const data = await getLinearNow('filmes') as any;
+        if (data.error) return { serverTime: now, available: false, channel, reason: 'Canal Filmes sem programação no momento.' };
+        const current = db.prepare("SELECT * FROM schedule WHERE canal = 'filmes' AND start_time <= ? AND end_time > ? ORDER BY start_time DESC LIMIT 1").get(now, now) as any;
+        return { serverTime: now, available: true, channel, program: { titulo: data.serie?.nome || data.episodio?.titulo || 'Filmes', sinopse: data.episodio?.sinopse }, stream: data.caminho, native: isNative(current.caminho_arquivo), start: current.start_time, end: current.end_time, position: data.seek_segundos, duration: (current.end_time - current.start_time) / 1000, next: data.proximo_programa ? { titulo: data.proximo_programa.titulo } : null, playlistId: 'filmes:' + current.id };
+    }
+    if (channel.type === 'series') {
+        const linear = db.prepare('SELECT * FROM serie_channels WHERE slug_serie = ?').get(channelId) as any;
+        if (!linear) return { serverTime: now, available: false, channel, reason: 'A série ainda não tem programação.' };
+        const media = db.prepare('SELECT * FROM media WHERE id = ?').get(linear.episodio_atual_id) as any;
+        if (!media) return { serverTime: now, available: false, channel, reason: 'Episódio indisponível.' };
+        const pos = Math.max(0, (now - linear.start_time) / 1000);
+        const remainingIds = JSON.parse(linear.shuffle_restante || '[]');
+        const next = remainingIds.length ? db.prepare('SELECT titulo FROM media WHERE id = ?').get(remainingIds[0]) as any : null;
+        return { serverTime: now, available: true, channel, program: { ...media, caminho_arquivo: undefined }, stream: '/stream/canal/' + encodeURIComponent(channelId) + '/' + media.id + (isNative(media.caminho_arquivo) ? '' : '?t=' + pos.toFixed(3)), native: isNative(media.caminho_arquivo), start: linear.start_time, end: linear.end_time, position: pos, duration: media.duracao_segundos, next, playlistId: channelId + ':' + media.id + ':' + linear.start_time };
+    }
+    if (channel.type !== 'original') {
+        const query = request.query as { ids?: string };
+        const ids = query.ids ? query.ids.split(',').map(Number).filter(Number.isSafeInteger) : undefined;
+        const virtual = tvVirtualNow(channel, now, ids);
+        if (virtual.available) return { serverTime: now, ...virtual, native: isNative(virtual.program.caminho_arquivo), program: { ...virtual.program, caminho_arquivo: undefined } };
+        return { serverTime: now, ...virtual };
+    }
+    const current = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time <= ? AND end_time > ? ORDER BY start_time DESC LIMIT 1").get(now, now) as any;
+    if (!current) return { serverTime: now, available: false, channel, reason: 'A programação original está temporariamente indisponível.' };
+    const media = current.media_id ? db.prepare('SELECT * FROM media WHERE id = ?').get(current.media_id) as any : null;
+    const next = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time >= ? ORDER BY start_time LIMIT 1").get(current.end_time) as any;
+    const nextMedia = next?.media_id ? db.prepare('SELECT titulo FROM media WHERE id = ?').get(next.media_id) as any : null;
+    const pos = (now - current.start_time) / 1000 + Number(current.seek_inicio || 0);
+    const native = isNative(current.caminho_arquivo);
+    return { serverTime: now, available: true, channel, program: media ? { ...media, caminho_arquivo: undefined } : { titulo: current.tipo === 'bumper' ? 'Intervalo' : 'Canal 24H' }, stream: '/stream/' + current.id + (native ? '' : '?t=' + pos.toFixed(3)), native, start: current.start_time, end: current.end_time, position: pos, duration: (current.end_time - current.start_time) / 1000, next: nextMedia || null, playlistId: 'retro:' + current.id };
+});
+
+// Catálogo e stream do modo Filme sob demanda. Este fluxo não usa schedule,
+// então pausa e busca do player não alteram a programação dos canais.
+server.get('/api/filmes/catalogo', async () => {
+    return (db.prepare("SELECT id, titulo, sinopse, thumb_path, duracao_segundos, caminho_arquivo FROM filmes ORDER BY titulo COLLATE NOCASE").all() as any[])
+        .map(filme => ({ ...filme, seek_nativo: isNative(filme.caminho_arquivo), caminho_arquivo: undefined }));
+});
+
+server.get('/stream/filme/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { t } = request.query as { t?: string };
+    const filme = db.prepare("SELECT caminho_arquivo FROM filmes WHERE id = ?").get(id) as { caminho_arquivo: string } | undefined;
+    if (!filme) return reply.status(404).send('Filme não encontrado');
+    return streamFile(filme.caminho_arquivo, Math.max(0, Number(t) || 0), request, reply);
+});
+
 const posterFormats = [
     ['jpg', 'image/jpeg'],
     ['jpeg', 'image/jpeg'],
@@ -311,6 +419,26 @@ server.get('/stream/canal/:slug/:media_id', async (request, reply) => {
     return streamFile(media.caminho_arquivo, parseFloat(t || '0'), request, reply, audio);
 });
 
+// Stream de áudio nativo: converte qualquer arquivo em MP3 sem depender do
+// pareamento WebSocket usado pelo controle remoto do player web.
+server.get('/stream-audio/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { t } = request.query as { t?: string };
+    const item = db.prepare("SELECT * FROM schedule WHERE id = ?").get(id) as any;
+
+    if (!item) return reply.status(404).send('Not found');
+    return streamFile(item.caminho_arquivo, parseFloat(t || '0'), request, reply, undefined, true);
+});
+
+server.get('/stream-audio/canal/:slug/:media_id', async (request, reply) => {
+    const { media_id } = request.params as { slug: string; media_id: string };
+    const { t } = request.query as { t?: string };
+    const media = db.prepare("SELECT * FROM media WHERE id = ?").get(media_id) as any;
+
+    if (!media) return reply.status(404).send('Not found');
+    return streamFile(media.caminho_arquivo, parseFloat(t || '0'), request, reply, undefined, true);
+});
+
 // Disk Warm-up: pre-open next file when current is near end
 const warmedFiles = new Map<string, fs.ReadStream>();
 
@@ -328,13 +456,20 @@ setInterval(() => {
     }
 }, 10000);
 
-async function streamFile(filePath: string, startTime: number, request: any, reply: any, audioKey?: string) {
+async function streamFile(
+    filePath: string,
+    startTime: number,
+    request: any,
+    reply: any,
+    audioKey?: string,
+    forceAudioOnly = false
+) {
     if (!fs.existsSync(filePath)) return reply.status(404).send('File not found');
 
     const ext = path.extname(filePath).toLowerCase();
     const isNative = ['.mp4', '.m4v', '.webm'].includes(ext);
 
-    if (isNative && audioKey === undefined) {
+    if (isNative && audioKey === undefined && !forceAudioOnly) {
         const stat = fs.statSync(filePath);
         const fileSize = stat.size;
         const range = request.headers.range;
@@ -374,10 +509,10 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
         }
     } else {
         // Non-native format (AVI, MKV, etc) -> Transcode on the fly
-        request.log.debug({ file: path.basename(filePath), startTime, audioOnly: audioKey !== undefined }, 'Starting FFmpeg');
+        request.log.debug({ file: path.basename(filePath), startTime, audioOnly: audioKey !== undefined || forceAudioOnly }, 'Starting FFmpeg');
 
         const seek = Number.isFinite(startTime) ? Math.max(0, startTime) : 0;
-        const audioOnly = audioKey !== undefined;
+        const audioOnly = audioKey !== undefined || forceAudioOnly;
         let process: ReturnType<typeof spawn> | undefined;
         let cancelled = false;
         const cancel = () => {
@@ -386,10 +521,10 @@ async function streamFile(filePath: string, startTime: number, request: any, rep
                 process.kill('SIGKILL');
             }
         };
-        const release = audioOnly
+        const release = audioKey !== undefined
             ? openRemoteAudio(audioKey, request.url.split('?')[0], startTime, cancel)
             : null;
-        if (audioOnly && !release) return reply.code(403).send('Controle não conectado');
+        if (audioKey !== undefined && !release) return reply.code(403).send('Controle não conectado');
 
         const output = audioOnly ? [
             '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', '-write_xing', '0',
