@@ -39,3 +39,13 @@ Fase 1 concluída em código; migrations foram exercitadas somente em bancos tem
 - [x] Sugestões de novas pastas sem cadastro automático e candidates de filmes separados.
 - [x] Dry-run real de 7 séries e roots configuradas; métricas e problemas em `CONTINUAR.md` e `SCANNER-ACERVO.md`.
 - [x] Build, suíte de testes, diff check e dry-run real concluídos; relatório documentado. Fase 2 concluída.
+
+## Fase 3 — TMDB e correspondência
+- [x] Serviço TMDB reutilizável, pt-BR, vínculo manual, temporadas/episódios, cache persistente e modo offline com cache.
+- [x] Correspondência com normalização/título/números/ordem/duração auxiliar e preservação de conflitos/ambiguidade para revisão.
+- [x] Aprovação explícita, rejeição, correção manual, associações múltiplas, offsets, temporada, ordem, locks e histórico/desfazer.
+- [x] CLI e API admin autenticada, sem UI (Fase 4), sem Gemini e sem escrita de títulos pela prévia.
+- [x] Fixtures/mocks cobrem API e revisão; presença da credencial confirmada sem exibir valor.
+- [ ] Catálogo real/preview de sete séries: bloqueado por falha de rede para `api.themoviedb.org`; nenhum ID TMDB ou título remoto aplicado.
+
+Estado Fase 3: implementação local concluída e testada com dados sintéticos; validação do catálogo real pendente. Não avançar para Fase 4 até resolver a validação remota.

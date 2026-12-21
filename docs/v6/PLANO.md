@@ -23,9 +23,12 @@
 - Aceitação: regressões de nomenclatura cobertas por testes e mídias intactas.
 
 ## Fase 3 — TMDB e correspondência de episódios
-- [ ] Converter o script CLI em serviço/cache e endpoints administrativos autenticados.
-- [ ] Exibir candidatos e prévia antes de aplicar títulos/sinopses/imagens.
-- [ ] Suportar ordens e associações manuais, desfazer e bloqueios.
+- [x] Converter o fluxo de `tmdb-fill-titles.ts` em serviço reutilizável, cache SQLite, idioma `pt-BR` e API administrativa autenticada.
+- [x] Criar busca/localização, vínculo manual por ID, carregamento de temporadas e catálogo offline em cache.
+- [x] Criar propostas com evidências, conflitos, ambiguidade, associação de múltiplos episódios, ordem customizada e revisão explícita.
+- [x] Implementar aprovar/rejeitar, correção manual, lote, offsets, temporada, lock por campo, histórico e desfazer.
+- [x] Executar testes isolados com fixtures/mocks; manter títulos locais intactos na prévia.
+- [ ] Executar prévia real do catálogo após acesso de rede a `api.themoviedb.org`; a credencial local está configurada, mas a requisição do ambiente falhou na camada de rede.
 - Aceitação: não aplicar correspondência ambígua sem revisão.
 
 ## Fase 4 — Fundação visual do Admin

@@ -9,4 +9,6 @@
 7. Concorrência inicial para trabalho pesado: uma tarefa, com streaming prioritário.
 8. Não realizar push, deploy nem alteração física em acervo.
 9. Transição de bloco padrão: o item iniciado termina naturalmente; o bloco é reavaliado no horário projetado do próximo item. Cortes exatos ficam para a Fase 9.
-9. Transição de bloco padrão: o item iniciado termina naturalmente; o bloco é reavaliado no horário projetado do próximo item. Cortes exatos ficam para a Fase 9.
+10. TMDB nunca escolhe o primeiro resultado automaticamente nem atualiza títulos na prévia. Correspondência usa evidências heurísticas (não probabilidades); conflitos precisam de revisão.
+11. Ordem de produção/absoluta não equivale à ordem por temporada. Exige uma ordem personalizada explícita ou associação manual.
+12. A Fase 3 usa cache persistente e fixtures; rede indisponível impede catálogo real. Não criar títulos substitutos nem fazer correspondência presumida.

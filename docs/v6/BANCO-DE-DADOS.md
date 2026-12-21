@@ -28,3 +28,14 @@ V2 cria `station_blocks` com dias, datas especiais, horários, duração de inte
 # Migration v4 — scanner
 
 `scanner_file_state` guarda caminho, biblioteca, tamanho, mtime, assinatura rápida, scan visto por último e estado. `scanner_pending` armazena candidatos de identificação, alterações, arquivos parciais/corrompidos e novas pastas para revisão. `scanner_runs` registra execução, progresso e relatório JSON. Nenhuma tabela substitui `media`, `filmes`, `bumpers`, `chamadas` ou `schedule`; nenhum histórico é removido. A migration é versionada e usa o backup SQLite online já existente no runner de migrations.
+
+# Migration v5 — TMDB e revisão de episódios
+
+- `tmdb_series_links`: vínculo explícito de slug local a ID TMDB, idioma preferencial e ordem padrão.
+- `tmdb_episode_catalog`: snapshot de temporada/episódio, título em português, nome original, sinopse, data, imagem, duração e tipo de episódio. Um registro em `media` pode ter vários candidatos em `episode_match_candidates`.
+- `tmdb_episode_order`: ordem alternativa configurável por série, sem presumir equivalência entre ordem absoluta/produção e temporada exibida.
+- `tmdb_cache`: respostas JSON indexadas por endpoint/idioma/consulta, com expiração persistente para operação offline quando houver cache.
+- `episode_match_candidates`: estado de revisão, evidências JSON, motivo, origem, ordem de associação e bloqueio. Estados: `confirmed`, `suggested`, `ambiguous`, `no_match`, `manual`, `blocked` e `rejected`.
+- `episode_metadata_history` e `episode_metadata_locks`: desfazer auditável e proteção de campos corrigidos. Correção manual bloqueia os campos alterados; desfazer restaura os locks anteriores.
+
+A migration v5 preserva tabelas e linhas legadas e usa o runner com backup online apenas no DB apontado pelo processo. Testes de schema usam bancos temporários. No ambiente atual foi exercitada em `.dev-v6`; o banco de produção não foi aberto.

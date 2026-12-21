@@ -183,6 +183,104 @@ const migrations: Migration[] = [
             `);
         },
     },
+    {
+        version: 5,
+        name: 'tmdb_episode_catalog_and_review_workflow',
+        up(db) {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS tmdb_series_links (
+                    slug_serie TEXT PRIMARY KEY,
+                    tmdb_series_id INTEGER NOT NULL,
+                    series_name TEXT NOT NULL,
+                    original_name TEXT NOT NULL DEFAULT '',
+                    language TEXT NOT NULL DEFAULT 'pt-BR',
+                    default_order_name TEXT NOT NULL DEFAULT 'season',
+                    source TEXT NOT NULL DEFAULT 'user',
+                    linked_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_tmdb_series_id ON tmdb_series_links(tmdb_series_id);
+
+                CREATE TABLE IF NOT EXISTS tmdb_episode_catalog (
+                    id INTEGER PRIMARY KEY,
+                    tmdb_series_id INTEGER NOT NULL,
+                    season_number INTEGER NOT NULL,
+                    episode_number INTEGER NOT NULL,
+                    name TEXT NOT NULL DEFAULT '',
+                    original_name TEXT NOT NULL DEFAULT '',
+                    overview TEXT NOT NULL DEFAULT '',
+                    air_date TEXT,
+                    still_path TEXT,
+                    runtime INTEGER,
+                    episode_type TEXT NOT NULL DEFAULT 'standard',
+                    language TEXT NOT NULL DEFAULT 'pt-BR',
+                    updated_at INTEGER NOT NULL,
+                    UNIQUE(tmdb_series_id,season_number,episode_number)
+                );
+                CREATE INDEX IF NOT EXISTS idx_tmdb_episode_order ON tmdb_episode_catalog(tmdb_series_id,season_number,episode_number);
+                CREATE INDEX IF NOT EXISTS idx_tmdb_episode_name ON tmdb_episode_catalog(tmdb_series_id,name);
+
+                CREATE TABLE IF NOT EXISTS tmdb_episode_order (
+                    slug_serie TEXT NOT NULL,
+                    order_name TEXT NOT NULL,
+                    order_index INTEGER NOT NULL,
+                    catalog_episode_id INTEGER NOT NULL REFERENCES tmdb_episode_catalog(id) ON DELETE CASCADE,
+                    source TEXT NOT NULL DEFAULT 'user',
+                    PRIMARY KEY(slug_serie,order_name,order_index),
+                    UNIQUE(slug_serie,order_name,catalog_episode_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_tmdb_order_episode ON tmdb_episode_order(catalog_episode_id);
+
+                CREATE TABLE IF NOT EXISTS tmdb_cache (
+                    cache_key TEXT PRIMARY KEY,
+                    response_json TEXT NOT NULL,
+                    fetched_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_tmdb_cache_expiry ON tmdb_cache(expires_at);
+
+                CREATE TABLE IF NOT EXISTS episode_match_candidates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+                    catalog_episode_id INTEGER REFERENCES tmdb_episode_catalog(id) ON DELETE SET NULL,
+                    association_order INTEGER NOT NULL DEFAULT 0,
+                    segment_label TEXT,
+                    status TEXT NOT NULL CHECK(status IN ('confirmed','suggested','ambiguous','no_match','manual','blocked','rejected')),
+                    source TEXT NOT NULL CHECK(source IN ('tmdb','local','user','scanner')),
+                    evidence_json TEXT NOT NULL DEFAULT '[]',
+                    reason TEXT NOT NULL DEFAULT '',
+                    score INTEGER,
+                    locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN (0,1)),
+                    previous_json TEXT,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    UNIQUE(media_id,catalog_episode_id,association_order)
+                );
+                CREATE INDEX IF NOT EXISTS idx_episode_match_media ON episode_match_candidates(media_id,status);
+                CREATE INDEX IF NOT EXISTS idx_episode_match_status ON episode_match_candidates(status,updated_at);
+                CREATE INDEX IF NOT EXISTS idx_episode_match_catalog ON episode_match_candidates(catalog_episode_id);
+
+                CREATE TABLE IF NOT EXISTS episode_metadata_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+                    candidate_id INTEGER REFERENCES episode_match_candidates(id) ON DELETE SET NULL,
+                    operation TEXT NOT NULL,
+                    before_json TEXT NOT NULL,
+                    after_json TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    undone_at INTEGER
+                );
+                CREATE INDEX IF NOT EXISTS idx_episode_history_media ON episode_metadata_history(media_id,created_at);
+                CREATE TABLE IF NOT EXISTS episode_metadata_locks (
+                    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+                    field_name TEXT NOT NULL CHECK(field_name IN ('title','overview','season','episode','image','mapping')),
+                    reason TEXT NOT NULL DEFAULT 'manual correction',
+                    locked_at INTEGER NOT NULL,
+                    PRIMARY KEY(media_id,field_name)
+                );
+            `);
+        },
+    },
 ];
 
 /** Apply pending migrations only after a SQLite online backup of the current database. */

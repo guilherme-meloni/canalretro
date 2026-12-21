@@ -19,6 +19,7 @@ import { SeriesScheduler } from './services/series-scheduler';
 import { openRemoteAudio, remoteRoutes } from './services/remote';
 import { stationAdminRoutes } from './routes/admin-stations';
 import { MultiStationScheduler } from './services/multi-station-scheduler';
+import { adminTmdbRoutes } from './routes/admin-tmdb';
 
 const configPath = process.env.CANALRETRO_CONFIG_PATH || path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
@@ -651,6 +652,7 @@ server.get('/api/admin/status', async (request, reply) => {
 });
 
 server.register(stationAdminRoutes(db));
+server.register(adminTmdbRoutes({ db, series: config.series }));
 
 server.post('/api/admin/rescan', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');

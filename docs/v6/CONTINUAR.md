@@ -1,7 +1,7 @@
 # Continuidade CanalRetro v6
 
 ## Estado
-Fase 1 concluída e checkpoint local `c7ec335`. Produção foi migrada manualmente pelo usuário para `/home/servidor/projetos/TV-prod` (v5, porta 3000, DB/config independentes); não repetir nem modificar. Desenvolvimento v6 está em `/home/servidor/projetos/TV`, `.dev-v6`, porta 3001, saída `dist-dev`. Fase 2 em andamento; bancos/mídia de produção não foram tocados.
+Fase 1 concluída; Fase 2 aprovada e checkpoint local `34e0465 feat(v6): intelligent incremental media scanner`. Fase 3 implementada em código e validada por fixtures; falta a prévia real porque a requisição TMDB falha por rede, apesar da credencial existir. Produção foi migrada manualmente pelo usuário para `/home/servidor/projetos/TV-prod` (v5, porta 3000, DB/config independentes); não repetir nem modificar. Desenvolvimento v6 está em `/home/servidor/projetos/TV`, `.dev-v6`, porta 3001, saída `dist-dev`. Nenhum título real foi aplicado.
 
 ## Implementação concluída
 - Migrations v1–v3: emissoras, memberships, blocos e `schedule.station_id` com índices; Retro legado associado ao Cartoon Network.
@@ -58,4 +58,37 @@ Aguardar validação da arquitetura. Depois iniciar exclusivamente a Fase 2 conf
 - Casos registrados: `Gumball 01 - Lokendo` agora vira candidato absoluto e coleção sequencial define episódio 1; `000 Pica Pau - Ataca Novamente` vira ordem absoluta 0; `Apenas Um Show O Filme 2015 720p...` vira candidato a filme; `13E14E15E16 - Venha Comigo` continua pendente em vez de inventar associação; `s03e1-19` em nome de pasta não vira episódio 1.
 - Testes finais: `npm run build:dev` passou; `npm test` passou (7 arquivos, 24 casos de teste, 0 falhas); `git diff --check` passou. Dry-run final concluído sem erros.
 - Limitações conhecidas: detecção de duplicatas é conservadora (mesmo tamanho + assinatura rápida derivada de mtime; sem hash completo); arquivos legados pré-existentes só são reprocessados para revisão, metadados do usuário não são sobrescritos; descoberta de pastas é apenas imediata e exige lista explícita de exclusões; itens existentes não foram reprobeados, por isso zero FFprobe não demonstra integridade técnica de todo o acervo. Títulos/temporadas sem evidência permanecem pendentes.
-- Próxima tarefa: auditoria do diff/status e arquivos sensíveis, confirmar documentação da Fase 2; não avançar para Fase 3.
+- Próxima tarefa original: auditar diff/status e arquivos sensíveis, confirmar documentação da Fase 2; Fase 2 foi então commitada como `34e0465`, sem push.
+
+## Fase 3 — TMDB e correspondência (2026-12-21)
+- Migration v5 criada e aplicada somente ao `.dev-v6` por `initDb()`; testes de migration mantêm DBs temporários.
+- Serviço `src/services/tmdb-service.ts`: busca de séries em pt-BR/original, vínculo explícito, seasons/episodes, cache persistente, leitura offline do cache, validação de resposta, timeout/retry/backoff. Não loga segredo.
+- Matching `EpisodeMatcher`: normalização de acentos/pontuação, título aproximado, temporada/episódio, E##S##, compostos, ordem absoluta/customizada, conflito explícito e score rotulado como heurístico (não probabilidade).
+- Revisão `EpisodeReviewService`: preview sem update de `media`, aplicar campos explicitamente, aprovar/rejeitar/lote, corrigir, associar múltiplos episódios, shift/season/order, locks, histórico e undo. Correção manual bloqueia só os campos mudados; associação a episódio de outro TMDB ID é recusada.
+- CLI `npm run tmdb:dev -- ...` e rotas autenticadas `/api/admin/tmdb/*` registrados em `src/index.ts`. Não há UI, conforme limite de não iniciar Fase 4.
+- Inspeção de `.dev-v6`: 7 séries, 1.712 arquivos de série dentro do total scanner 1.736; sem série ligada a TMDB, catálogo/cache sem dados remotos. `credentialConfigured=true`; `npm run tmdb:dev -- search futurama Futurama` terminou em `TMDB network request unavailable`. Valor da chave não foi exibido/logado.
+- Casos reais documentados em `docs/v6/TMDB-RELATORIO.md`: 22 Futurama em padrão `E##S03` e dados locais S01E##; final de Hora de Aventura `13E14E15E16` (~44m48s); dois curtas (~171s/~168s); Pica-Pau 000–196 sem prova de ordem exibida; 36 Gumball em ordem numérica sem catálogo; filme Apenas Um Show com E2015; um rótulo suspeito em Simpsons. A Grande Família está sem correspondência oficial verificada.
+- Nenhum título foi aplicado; nenhum arquivo de mídia foi modificado; `TV-prod`, systemd e banco de produção não foram acessados.
+- Validação final 2026-12-21: `npm run build:dev` passou; `npm test` passou (9 arquivos, 0 falhas); `git diff --check` e `git diff --cached --check` passaram. Nenhum processo anterior de teste estava ativo ao retomar.
+- Diagnóstico externo: presença da credencial confirmada sem ler seu valor; DNS e HTTPS falham com `EAI_AGAIN` antes de resposta HTTP. Autenticação não pôde ser avaliada. `tmdb:dev report` confirma zero vínculos e zero episódios em cache; nenhum título foi alterado.
+- Arquivos F3 modificados/adicionados: `package.json`, `src/db/migrations.ts`, `src/index.ts`, `tests/migrations.test.ts`, `src/services/tmdb-service.ts`, `src/services/episode-review.ts`, `src/routes/admin-tmdb.ts`, `scripts/tmdb-v6.js`, `tests/tmdb-service.test.ts`, `tests/admin-tmdb.test.ts`, `docs/v6/PLANO.md`, `PROGRESSO.md`, `ARQUITETURA.md`, `BANCO-DE-DADOS.md`, `DECISOES.md`, `TESTES.md`, `CONTINUAR.md`, `TMDB-RELATORIO.md`, `AGENTS.md`, `AMBIENTES.md`.
+- Pendência externa real: permitir egress para `api.themoviedb.org`; então buscar IDs candidatos, selecioná-los manualmente, sincronizar temporadas e executar `preview --dry-run` por série. Não atualizar títulos antes da revisão. Esta é a próxima tarefa exata após os checks finais.
+
+## Comandos de continuação
+```sh
+npm run build:dev
+npm test
+git diff --check
+npm run tmdb:dev -- report
+# após rede disponível e seleção manual de ID:
+npm run tmdb:dev -- search futurama Futurama
+npm run tmdb:dev -- link futurama <tmdb-id-selecionado>
+npm run tmdb:dev -- refresh futurama
+npm run tmdb:dev -- preview futurama --dry-run
+```
+
+## Checkpoint de transferência após validação final
+- A implementação local da Fase 3 está validada pelos testes com fixtures e pelo build, mas a integração externa segue pendente por falha de resolução DNS (`EAI_AGAIN`). Não avançar para a Fase 4.
+- Estado Git encontrado: branch `Frajo`, HEAD `34e0465`; alterações da Fase 3 já estavam staged. `retroplay.sh` também estava staged, mas é arquivo pessoal e deve permanecer fora do commit. Criar commit local somente com os arquivos pertinentes da Fase 3/documentação e não fazer push.
+- Ambiente de desenvolvimento parado; `npm run dev:status` reportou `.dev-v6` configurado em `127.0.0.1:3001`. Produção permanece separada em `/home/servidor/projetos/TV-prod`, sem acesso nesta validação.
+- Próxima ação exata: concluir revisão do diff sensível, registrar o resultado da integração no relatório, fazer commit local `feat(v6): TMDB integration and episode metadata review` sem `retroplay.sh` e sem push. Depois, aguardar liberação de DNS/HTTPS para validar a API real, escolher IDs manualmente e rodar previews dry-run; nenhuma aplicação automática de títulos.

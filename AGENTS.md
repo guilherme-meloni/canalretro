@@ -14,4 +14,6 @@
 ## Continuidade
 - Ler `docs/v6/PLANO.md`, `docs/v6/CONTINUAR.md` e `docs/v6/AMBIENTES.md` antes de retomar trabalho.
 - Produção já foi migrada manualmente para `TV-prod`; não repetir a migração nem alterar systemd.
-- Fase 1 está no checkpoint `c7ec335`; isolamento está no commit `e0e3633`. Fase 2 em implementação neste checkout, sem avançar para Fase 3.
+- Fase 1 concluída; Fase 2 aprovada e commit local `34e0465 feat(v6): intelligent incremental media scanner` (sem push).
+- Fase 3: serviço/correspondência/revisão TMDB implementados no desenvolvimento; catálogo real aguarda acesso de rede a `api.themoviedb.org`. Ler `docs/v6/TMDB-RELATORIO.md` e `docs/v6/CONTINUAR.md` antes de retomar.
+- Não avançar para a Fase 4 sem validar o acesso TMDB e atualizar o checkpoint da Fase 3.
