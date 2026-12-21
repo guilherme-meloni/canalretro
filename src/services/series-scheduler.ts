@@ -3,7 +3,7 @@ import path from 'path';
 import { CanalConfig, MediaEntry } from '../types';
 import { secureRandomInt } from '../utils/random';
 
-const dbPath = path.join(__dirname, '../../data/canalretro.db');
+const dbPath = process.env.CANALRETRO_DB_PATH || path.join(__dirname, '../../data/canalretro.db');
 
 export class SeriesScheduler {
     private readonly db: Database.Database;

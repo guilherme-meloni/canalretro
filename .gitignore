@@ -3,6 +3,8 @@ node_modules/
 
 # Build
 dist/
+dist-dev/
+.dev-v6/
 android-native/keystore.properties
 android-native/*.jks
 android-native/*.keystore

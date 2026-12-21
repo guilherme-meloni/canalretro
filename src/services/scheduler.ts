@@ -5,7 +5,7 @@ import fs from 'fs';
 import { secureRandomInt } from '../utils/random';
 import { getCurrentFaixa, weightedSample, selectBumper } from './scheduling-utils';
 
-const dbPath = path.join(__dirname, '../../data/canalretro.db');
+const dbPath = process.env.CANALRETRO_DB_PATH || path.join(__dirname, '../../data/canalretro.db');
 
 export class Scheduler {
     private readonly db: Database.Database;

@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { applyMigrations } from './db/migrations';
 
-const dbPath = path.join(__dirname, '../data/canalretro.db');
+const dbPath = process.env.CANALRETRO_DB_PATH || path.join(__dirname, '../data/canalretro.db');
 
 const initDb = async () => {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });

@@ -20,10 +20,10 @@ import { openRemoteAudio, remoteRoutes } from './services/remote';
 import { stationAdminRoutes } from './routes/admin-stations';
 import { MultiStationScheduler } from './services/multi-station-scheduler';
 
-const configPath = path.join(__dirname, '../canal.config.json');
+const configPath = process.env.CANALRETRO_CONFIG_PATH || path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
 
-const dbPath = path.join(__dirname, '../data/canalretro.db');
+const dbPath = process.env.CANALRETRO_DB_PATH || path.join(__dirname, '../data/canalretro.db');
 const db = new Database(dbPath);
 // WAL: leitores e escritores não se bloqueiam mutuamente. busy_timeout: se
 // mesmo assim colidir com outro processo escrevendo (ex: script do TMDB
@@ -73,7 +73,7 @@ server.get('/tv', async (_request, reply) => reply.sendFile('tv/index.html'));
 // Cookie & Session
 server.register(fastifyCookie);
 server.register(fastifySession, {
-    secret: 'a-very-long-and-secure-secret-key-for-session',
+    secret: process.env.CANALRETRO_SESSION_SECRET || 'a-very-long-and-secure-secret-key-for-session',
     cookie: { secure: false } // Change to true if using HTTPS
 });
 
@@ -821,8 +821,9 @@ const start = async () => {
         // missing future items without resetting the current transmission.
 
         // Inicia o servidor Fastify.
-        await server.listen({ port: 3000, host: '0.0.0.0' });
-        console.log('Server listening on http://localhost:3000');
+        const port = Number(process.env.CANALRETRO_PORT || 3000);
+        await server.listen({ port, host: process.env.CANALRETRO_HOST || '0.0.0.0' });
+        console.log(`Server listening on http://localhost:${port}`);
         
         // Primeira varredura de mídia ao iniciar para popular o banco de dados.
         await scanMedia(config);

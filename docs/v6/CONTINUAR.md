@@ -1,7 +1,7 @@
 # Continuidade CanalRetro v6
 
 ## Estado
-Fase 1 concluída em código e validada em bancos temporários. Fase 2 não iniciada. Branch `Frajo`; nenhum banco/serviço de produção, mídia, deploy ou push foi tocado.
+Fase 1 concluída e checkpoint local `c7ec335`. Produção foi migrada manualmente pelo usuário para `/home/servidor/projetos/TV-prod` (v5, porta 3000, DB/config independentes); não repetir nem modificar. Desenvolvimento v6 está em `/home/servidor/projetos/TV`, `.dev-v6`, porta 3001, saída `dist-dev`. Fase 2 em andamento; bancos/mídia de produção não foram tocados.
 
 ## Implementação concluída
 - Migrations v1–v3: emissoras, memberships, blocos e `schedule.station_id` com índices; Retro legado associado ao Cartoon Network.
@@ -34,3 +34,17 @@ As falhas de migration v3 vieram de fixtures incompletos (schedule ausente ou se
 
 ## Próximo passo
 Aguardar validação da arquitetura. Depois iniciar exclusivamente a Fase 2 conforme `PLANO.md`.
+
+## Preparação de ambientes (2026-12-21)
+- Checkpoint local `c7ec335 feat(v6): conclude phase 1 - multi-station infrastructure`, sem push.
+- `.dev-v6` criado sem copiar config/hash. `dev:setup`, `build:dev`, `dev:isolated`/`dev:status` foram exercitados; smoke test loopback 3001 encerrou normalmente.
+- DB/config/session secret/cache/log/tmp/state/built output separados. `dist-dev` não sobrescreve `dist` da produção.
+- Snapshot opcional `--from-db` usa `better-sqlite3` readonly + backup API; exercitado contra SQLite sintético WAL.
+- Worktree v5 preparado em `/home/servidor/projetos/TV-prod`, detached `4aed99f`; dependências instaladas e build passou. Sem config/banco, sem servidor iniciado.
+- Consulta final de leitura confirmou produção PID 62653/62686 ainda active, Restart=no. Não reiniciei nem alterei unit.
+- Fora do commit: `retroplay.sh`, configs privadas e dados. `.env.example` contém um valor com formato de chave; `Refatorar.txt` contém hash em texto histórico. Revisar/rotacionar separadamente.
+
+## Estado atualizado e scanner Fase 2
+- Produção já está em TV-prod por ação manual do usuário. Nenhuma ação posterior pode repetir migração, tocar TV-prod ou systemd.
+- `.dev-v6` verificado existente/parado sem executar setup. DB/config/session/cache/log/tmp/state independentes.
+- Ler AGENTS.md e PLANO.md. A inspeção do acervo deve limitar-se às roots sob `/nas/midia` presentes na configuração autorizada e a metadados de filesystem/ffprobe, nunca conteúdo pessoal.

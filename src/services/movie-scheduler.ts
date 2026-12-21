@@ -3,7 +3,7 @@ import path from 'path';
 import { CanalConfig, FilmeEntry } from '../types';
 import { getCurrentFaixa, weightedSample, selectBumper } from './scheduling-utils';
 
-const dbPath = path.join(__dirname, '../../data/canalretro.db');
+const dbPath = process.env.CANALRETRO_DB_PATH || path.join(__dirname, '../../data/canalretro.db');
 
 // Alvo de minutos de filme entre um intervalo comercial e outro.
 // Um filme de 90min gera 2 intervalos, um de 150min gera 4.
