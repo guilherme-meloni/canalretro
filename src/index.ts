@@ -22,6 +22,10 @@ import { MultiStationScheduler } from './services/multi-station-scheduler';
 import { adminTmdbRoutes } from './routes/admin-tmdb';
 import { adminStudioRoutes } from './routes/admin-studio';
 import { adminCategorizationRoutes } from './routes/admin-categorization';
+import { adminAIRoutes } from './routes/admin-ai';
+import { AIAssistantService, readGeminiKey } from './services/ai-assistant';
+import { GeminiProvider } from './services/gemini-provider';
+import { AIAnalysisService } from './services/ai-analysis';
 
 const configPath = process.env.CANALRETRO_CONFIG_PATH || path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
@@ -194,6 +198,7 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
             temporada: media.temporada,
             numero: media.episodio,
             titulo: media.titulo,
+            sinopse: media.sinopse,
             progress: `ep ${currentProgress} de ${totalEpisodes.count}`
         },
         proximo,
@@ -865,6 +870,11 @@ server.post('/api/sono/iniciar', async (request, reply) => {
 const start = async () => {
     try {
         await initDb();
+        if (process.env.CANALRETRO_DEV_MODE === '1') {
+            const aiService = new AIAssistantService(db, new GeminiProvider(readGeminiKey));
+            const aiAnalysis = new AIAnalysisService(db, aiService, config.series);
+            server.register(adminAIRoutes(db, aiService, aiAnalysis));
+        }
         // Preserve queued rows on restart: their absolute timestamps are the
         // pseudo-live contract shared by all viewers. Schedulers can append
         // missing future items without resetting the current transmission.

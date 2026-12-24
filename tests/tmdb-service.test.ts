@@ -134,3 +134,28 @@ test('TMDB match listing reports totals and manual mapping/value locks for UI el
     const tmdb=new TmdbService(db,null,async()=>{throw new Error('offline');}),app=Fastify();app.decorateRequest('session',null);app.addHook('onRequest',async request=>{(request as any).session={authenticated:true};});app.register(adminTmdbRoutes({db,series:{show:{slug:'show',nome:'Show',pasta:'/tmp/show',faixas:[]}},tmdb}));
     try{const response=await app.inject({url:'/api/admin/tmdb/matches?slug=show&limit=1&offset=0'});assert.equal(response.statusCode,200);assert.equal(response.json().total,candidates.length);assert.equal(response.json().matches.length,1);const all=await app.inject({url:'/api/admin/tmdb/matches?slug=show&limit=40'}),rows=all.json().matches;assert.equal(rows.find((row:any)=>row.media_id===1).mapping_locked,1);assert.equal(rows.find((row:any)=>row.media_id===2).value_locked,1);}finally{await app.close();fixture.close();}
 });
+
+test('6C — sinopses locais exigem vínculo, prévia estável e campo vazio e desprotegido',async()=>{
+ const f=await fixtureDb(),{db}=f;
+ try{
+  const service=new EpisodeReviewService(db);
+  db.exec(`INSERT INTO tmdb_series_links(slug_serie,tmdb_series_id,series_name,default_order_name,linked_at,updated_at) VALUES('show',100,'Show','season',1,1);
+    INSERT INTO tmdb_episode_catalog(id,tmdb_series_id,season_number,episode_number,name,overview,runtime,language,updated_at) VALUES(20,100,1,1,'Título','Resumo salvo',30,'pt-BR',1);
+    INSERT INTO media(id,slug_serie,temporada,episodio,titulo,sinopse,caminho_arquivo,duracao_segundos,faixas_permitidas) VALUES(1,'show',1,1,'Local',NULL,'a',2000,'[]')`);
+  const preview=()=>service.storedOverviews('show',1);
+  assert.equal(preview().rows.length,0);
+  const [id]=service.manualAssociate(1,[20]);
+  const p=preview();
+  assert.equal(p.rows.length,1);
+  db.exec("INSERT INTO episode_metadata_locks(media_id,field_name,reason,locked_at) VALUES(1,'overview','manual',1)");
+  assert.throws(()=>service.storedOverviews('show',1,p.token));
+  db.exec("DELETE FROM episode_metadata_locks");
+  service.storedOverviews('show',1,p.token);
+  assert.equal(preview().rows.length,0);
+  assert.deepEqual(db.prepare('SELECT titulo,sinopse,faixas_permitidas FROM media').get(),{titulo:'Local',sinopse:'Resumo salvo',faixas_permitidas:'[]'});
+  service.undo(id);
+  assert.equal(preview().rows.length,1);
+  db.exec("UPDATE media SET sinopse='Manual'");
+  assert.equal(preview().rows.length,0);
+ }finally{f.close();}
+});

@@ -20,6 +20,17 @@ test('login rejection remains a credential error and does not trigger expired-se
 });
 
 test('async page rendering is awaited so failures produce a visible retry state', () => {
-    assert.match(router, /else await \(pages\.find/);
+    assert.match(router, /const page = pages\.find/);
+    assert.match(router, /if \(!page\)[\s\S]*Tela não encontrada/);
+    assert.match(router, /let routeGeneration = 0/);
+    assert.match(router, /generation !== routeGeneration/);
     assert.match(router, /catch \(error\)[\s\S]*Não foi possível abrir esta tela[\s\S]*data-retry/);
+});
+
+test('AI review navigation targets the registered settings route and focused section', () => {
+    const reviews = fs.readFileSync('public/admin/js/pages/reviews.js', 'utf8');
+    const settings = fs.readFileSync('public/admin/js/pages/settings.js', 'utf8');
+    assert.match(reviews, /href="#ajustes\?section=ia"/);
+    assert.match(settings, /get\('section'\)==='ia'/);
+    assert.match(settings, /<details id="ai-settings" \$\{focusAI\?'open':''\}>/);
 });

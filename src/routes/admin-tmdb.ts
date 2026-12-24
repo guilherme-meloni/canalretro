@@ -13,6 +13,13 @@ export function adminTmdbRoutes(options:Options):FastifyPluginAsync{return async
     const auth=(request:any,reply:any)=>{if(!(request.session as any)?.authenticated){reply.code(401).send({error:'Unauthorized'});return false;}return true;};
     const fail=(reply:any,error:unknown,status=400)=>reply.code(status).send({error:error instanceof Error?error.message:'Request failed'});
 
+    server.post('/api/admin/tmdb/stored-overviews',async(request,reply)=>{
+        if(!auth(request,reply))return;
+        const {slug,season,confirm}=(request.body||{}) as any;
+        if(typeof slug!=='string'||!Object.hasOwn(options.series,slug)||(season!==undefined&&!validInt(season,0))||
+            (confirm!==undefined&&typeof confirm!=='string'))return reply.code(400).send({error:'Seleção inválida.'});
+        try{return review.storedOverviews(slug,season,confirm);}catch(e){return fail(reply,e,409);}
+    });
     server.get('/api/admin/tmdb/status',async(request,reply)=>{if(!auth(request,reply))return;return{credentialConfigured:service.hasCredential()};});
     server.post('/api/admin/tmdb/search',async(request,reply)=>{
         if(!auth(request,reply))return;const body=(request.body||{}) as {slug?:unknown;queries?:unknown;query?:unknown};

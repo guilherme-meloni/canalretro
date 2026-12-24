@@ -1,5 +1,16 @@
 # CanalRetro 6.0 — Progresso
 
+## Fase 6A — infraestrutura da IA (implementada e validada localmente; revisão visual disponível)
+- [x] SDK oficial `@google/genai`; Gemini Developer API e modelo inicial `gemini-3.1-flash-lite`, seleção por configuração local.
+- [x] Credencial somente no backend DEV por arquivo oculto; comando interativo `npm run ai:setup`, sem argumento de chave, permissões 0700/0600.
+- [x] Configuração administrativa autenticada e sanitizada, limites locais, estado de teste manual e Revisões de IA sem resultados fictícios.
+- [x] Migration 8 para configurações, métricas persistentes resumidas e tabela preparada para cache; chamadas sem repetição automática e sem processamento de acervo.
+- [x] Testes com provedor simulado cobrem ausência/erros, limites, JSON, persistência e autenticação; build passou e `npm test` passou em 14 arquivos, 0 falhas.
+- [x] Migration 8 aplicada apenas ao DEV; diff checks limpos; DEV ativo em `100.89.81.37:3001`, `/admin` HTTP 200 e API de IA sem sessão HTTP 401.
+- [ ] Revisão visual autenticada pelo usuário; credencial não cadastrada e API real não chamada.
+
+Fase 6B em implementação: consulte `docs/v6/FASE-6B.md`. Fluxo de análise explícita, fila/cache e revisão estão no código; ainda falta validação final autenticada no navegador. Nenhuma análise real foi iniciada.
+
 ## Fase 5 — categorização relacional (implementada; aguarda revisão visual do usuário)
 - [x] Migrations v6–v7 em fixtures temporárias: dimensões iniciais, categorias editáveis, sinônimos, hierarquia e filtros favoritos persistidos.
 - [x] Serviço central de atribuições, herança série→episódio sob demanda, exceções, escalas, locks, origem, presets, personagens, perfis e histórico/undo de lote com versionamento concorrente.

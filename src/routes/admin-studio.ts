@@ -214,11 +214,13 @@ export function adminStudioRoutes(options: Options): FastifyPluginAsync {
             const limit = Math.min(300, Math.max(1, Number(query.limit) || 200));
             if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to <= from) return reply.code(400).send({ error: 'Intervalo inválido' });
             let rows: any[];
-            if (query.stationId) rows = options.db.prepare(`SELECT s.id,s.tipo,s.media_id,s.slug_serie,s.caminho_arquivo,s.start_time,s.end_time,s.status,s.canal,s.station_id,COALESCE(m.titulo,f.titulo,s.tipo) AS title,m.temporada,m.episodio FROM schedule s LEFT JOIN media m ON s.tipo!='filme' AND m.id=s.media_id LEFT JOIN filmes f ON s.tipo='filme' AND f.id=s.media_id WHERE s.station_id=? AND s.start_time<? AND s.end_time>? ORDER BY s.start_time LIMIT ?`).all(query.stationId,to,from,limit) as any[];
+            if (query.stationId) rows = options.db.prepare(`SELECT s.id,s.tipo,s.media_id,s.slug_serie,s.caminho_arquivo,s.start_time,s.end_time,s.status,s.canal,s.station_id,COALESCE(m.titulo,f.titulo,s.tipo) AS title,m.temporada,m.episodio,
+                CASE WHEN s.tipo='filme' THEN f.sinopse WHEN s.tipo IN ('episodio_parte','episodio_completo') THEN m.sinopse END AS sinopse FROM schedule s LEFT JOIN media m ON s.tipo!='filme' AND m.id=s.media_id LEFT JOIN filmes f ON s.tipo='filme' AND f.id=s.media_id WHERE s.station_id=? AND s.start_time<? AND s.end_time>? ORDER BY s.start_time LIMIT ?`).all(query.stationId,to,from,limit) as any[];
             else {
                 const channel = query.channel || 'retro';
                 if (!['retro','filmes'].includes(channel)) return reply.code(400).send({ error: 'Canal inválido' });
-                rows = options.db.prepare(`SELECT s.id,s.tipo,s.media_id,s.slug_serie,s.caminho_arquivo,s.start_time,s.end_time,s.status,s.canal,s.station_id,COALESCE(m.titulo,f.titulo,s.tipo) AS title,m.temporada,m.episodio FROM schedule s LEFT JOIN media m ON s.tipo!='filme' AND m.id=s.media_id LEFT JOIN filmes f ON s.tipo='filme' AND f.id=s.media_id WHERE s.canal=? AND s.start_time<? AND s.end_time>? ORDER BY s.start_time LIMIT ?`).all(channel,to,from,limit) as any[];
+                rows = options.db.prepare(`SELECT s.id,s.tipo,s.media_id,s.slug_serie,s.caminho_arquivo,s.start_time,s.end_time,s.status,s.canal,s.station_id,COALESCE(m.titulo,f.titulo,s.tipo) AS title,m.temporada,m.episodio,
+                CASE WHEN s.tipo='filme' THEN f.sinopse WHEN s.tipo IN ('episodio_parte','episodio_completo') THEN m.sinopse END AS sinopse FROM schedule s LEFT JOIN media m ON s.tipo!='filme' AND m.id=s.media_id LEFT JOIN filmes f ON s.tipo='filme' AND f.id=s.media_id WHERE s.canal=? AND s.start_time<? AND s.end_time>? ORDER BY s.start_time LIMIT ?`).all(channel,to,from,limit) as any[];
             }
             return { items: rows, from, to };
         });

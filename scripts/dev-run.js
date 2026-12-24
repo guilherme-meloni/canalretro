@@ -18,6 +18,8 @@ const env = {
     CANALRETRO_PORT: String(port), CANALRETRO_HOST: address.host,
     CANALRETRO_DB_PATH: path.join(envDir, 'data/canalretro.db'),
     CANALRETRO_CONFIG_PATH: path.join(envDir, 'canal.config.json'),
+    CANALRETRO_AI_KEY_PATH: path.join(envDir, 'secrets/gemini-api-key'),
+    CANALRETRO_DEV_MODE: '1',
     CANALRETRO_SESSION_SECRET: fs.readFileSync(path.join(envDir, 'session.secret'), 'utf8').trim(),
     XDG_CACHE_HOME: path.join(envDir, 'cache'), XDG_STATE_HOME: path.join(envDir, 'state'),
     TMPDIR: path.join(envDir, 'tmp'), TEMP: path.join(envDir, 'tmp'), TMP: path.join(envDir, 'tmp'),

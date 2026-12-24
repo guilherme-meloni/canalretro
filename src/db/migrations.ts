@@ -558,6 +558,140 @@ const migrations: Migration[] = [
             `);
         },
     },
+    {
+        version: 8,
+        name: 'ai_assistant_infrastructure',
+        up(db) {
+            db.exec(`
+                CREATE TABLE ai_assistant_settings (
+                    id INTEGER PRIMARY KEY CHECK(id=1), provider TEXT NOT NULL DEFAULT 'gemini',
+                    model TEXT NOT NULL DEFAULT 'gemini-3.1-flash-lite', assistance_enabled INTEGER NOT NULL DEFAULT 0 CHECK(assistance_enabled IN (0,1)),
+                    local_rpm INTEGER NOT NULL DEFAULT 1 CHECK(local_rpm BETWEEN 1 AND 60),
+                    local_rpd INTEGER NOT NULL DEFAULT 3 CHECK(local_rpd BETWEEN 1 AND 1000),
+                    local_input_tokens INTEGER NOT NULL DEFAULT 2048 CHECK(local_input_tokens BETWEEN 1 AND 100000),
+                    local_output_tokens INTEGER NOT NULL DEFAULT 128 CHECK(local_output_tokens BETWEEN 1 AND 8192),
+                    local_daily_tokens INTEGER NOT NULL DEFAULT 4096 CHECK(local_daily_tokens BETWEEN 1 AND 1000000),
+                    last_test_at INTEGER, last_test_status TEXT, updated_at INTEGER NOT NULL
+                );
+                INSERT INTO ai_assistant_settings(id,updated_at) VALUES(1,unixepoch()*1000);
+                CREATE TABLE ai_usage_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL,
+                    local_day TEXT NOT NULL, model TEXT NOT NULL, operation TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('success','failure')),
+                    input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+                    error_code TEXT, duration_ms INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX ai_usage_events_day_idx ON ai_usage_events(local_day,created_at);
+                CREATE TABLE ai_response_cache (
+                    cache_key TEXT PRIMARY KEY, model TEXT NOT NULL, prompt_version TEXT NOT NULL,
+                    content_hash TEXT NOT NULL, response_json TEXT NOT NULL, created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                );
+            `);
+        },
+    },
+    {
+        version: 9,
+        name: 'ai_analysis_queue_reviews_preferences',
+        up(db) {
+            db.exec(`
+                CREATE TABLE ai_analysis_templates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+                    description TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '',
+                    kind TEXT NOT NULL DEFAULT 'custom', favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0,1)),
+                    builtin INTEGER NOT NULL DEFAULT 0 CHECK(builtin IN (0,1)), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE ai_preferences (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scope_type TEXT NOT NULL CHECK(scope_type IN ('global','series','content_type')),
+                    scope_key TEXT NOT NULL DEFAULT '', instruction TEXT NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                CREATE INDEX ai_preferences_scope_idx ON ai_preferences(active,scope_type,scope_key);
+                CREATE TABLE ai_analysis_jobs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    kind TEXT NOT NULL CHECK(kind IN ('series','episodes','custom')),
+                    status TEXT NOT NULL CHECK(status IN ('queued','running','paused','completed','cancelled','failed','interrupted')),
+                    series_slug TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '', template_id INTEGER REFERENCES ai_analysis_templates(id) ON DELETE SET NULL,
+                    dimension_keys_json TEXT NOT NULL DEFAULT '[]',
+                    force_refresh INTEGER NOT NULL DEFAULT 0 CHECK(force_refresh IN (0,1)), pause_reason TEXT,
+                    requested INTEGER NOT NULL DEFAULT 0, processed INTEGER NOT NULL DEFAULT 0, completed INTEGER NOT NULL DEFAULT 0,
+                    failed INTEGER NOT NULL DEFAULT 0, cache_hits INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER, updated_at INTEGER NOT NULL
+                );
+                CREATE INDEX ai_analysis_jobs_state_idx ON ai_analysis_jobs(status,created_at);
+                CREATE TABLE ai_analysis_results (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL REFERENCES ai_analysis_jobs(id) ON DELETE CASCADE,
+                    target_type TEXT NOT NULL CHECK(target_type IN ('series','episode')),
+                    target_id TEXT NOT NULL, series_slug TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('pending_review','insufficient','approved','rejected','ignored','conflict')),
+                    confidence TEXT NOT NULL CHECK(confidence IN ('high','moderate','low','insufficient')),
+                    response_json TEXT NOT NULL, sources_json TEXT NOT NULL DEFAULT '[]',
+                    model TEXT NOT NULL, prompt_version TEXT NOT NULL, cache_key TEXT NOT NULL,
+                    classification_version INTEGER NOT NULL DEFAULT 0, review_note TEXT,
+                    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, reviewed_at INTEGER
+                );
+                CREATE INDEX ai_analysis_results_state_idx ON ai_analysis_results(state,created_at);
+                CREATE INDEX ai_analysis_results_target_idx ON ai_analysis_results(target_type,target_id,created_at);
+                CREATE TABLE ai_analysis_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL REFERENCES ai_analysis_jobs(id) ON DELETE CASCADE,
+                    target_type TEXT NOT NULL CHECK(target_type IN ('series','episode')), target_id TEXT NOT NULL,
+                    series_slug TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('queued','running','completed','insufficient','failed','unknown','cancelled')),
+                    context_json TEXT NOT NULL, result_id INTEGER REFERENCES ai_analysis_results(id) ON DELETE SET NULL,
+                    error_code TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                    UNIQUE(job_id,target_type,target_id)
+                );
+                CREATE INDEX ai_analysis_items_queue_idx ON ai_analysis_items(job_id,status,id);
+                CREATE TABLE ai_review_applications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, result_id INTEGER NOT NULL REFERENCES ai_analysis_results(id) ON DELETE CASCADE,
+                    target_type TEXT NOT NULL, target_id TEXT NOT NULL, batch_id TEXT NOT NULL,
+                    categories_json TEXT NOT NULL DEFAULT '[]', scales_json TEXT NOT NULL DEFAULT '[]', characters_json TEXT NOT NULL DEFAULT '[]',
+                    metadata_version_after INTEGER NOT NULL, created_at INTEGER NOT NULL, undone_at INTEGER
+                );
+                CREATE INDEX ai_review_application_result_idx ON ai_review_applications(result_id,created_at);
+                CREATE TABLE ai_review_decisions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, result_id INTEGER NOT NULL REFERENCES ai_analysis_results(id) ON DELETE CASCADE,
+                    decision TEXT NOT NULL CHECK(decision IN ('approved','edited','rejected','ignored','undone')),
+                    decision_json TEXT NOT NULL DEFAULT '{}', use_for_future INTEGER NOT NULL DEFAULT 0 CHECK(use_for_future IN (0,1)), created_at INTEGER NOT NULL
+                );
+            `);
+            const now=Date.now(),insert=db.prepare('INSERT INTO ai_analysis_templates(name,description,instructions,kind,favorite,builtin,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)');
+            const templates=[
+                ['Madrugada tranquila','Conteúdos calmos para o período da madrugada.','Encontre conteúdos com pouca agitação e atmosfera confortável para assistir durante a madrugada.','custom'],
+                ['Dia de chuva','Atmosfera acolhedora em dias chuvosos.','Identifique episódios com clima narrativo acolhedor, introspectivo ou adequado a um dia de chuva.','custom'],
+                ['Especial Halloween','Temas de Halloween, mesmo sem ser especial oficial.','Identifique evidências explícitas de Halloween, fantasmas, monstros ou terror leve. Diferencie tema de um especial oficial.','custom'],
+                ['Especial Natal','Temas natalinos e de fim de ano.','Identifique evidências explícitas de Natal ou festas de fim de ano. Não infira pelo cenário isolado.','custom'],
+                ['Sábado de manhã','Conteúdos adequados a uma sessão matinal.','Procure conteúdos leves, energéticos e familiares que possam combinar com uma programação de sábado pela manhã.','custom'],
+                ['Nostalgia Cartoon','Características de animação e humor nostálgicos.','Observe referências, estilo visual descrito nos metadados e temas associados à nostalgia. Não invente fatos visuais ausentes.','custom'],
+                ['Episódios para dormir','Conteúdos de baixa intensidade.','Procure episódios tranquilos, com baixa energia e pouca ação, sem presumir efeitos terapêuticos.','custom'],
+                ['Personagem específico','Busque um personagem informado nas instruções.','Identifique somente personagens explicitamente presentes nas fontes fornecidas.','custom'],
+                ['Episódios de férias','Temas de férias e viagens.','Procure evidências textuais de férias, viagens, descanso escolar ou atividades sazonais.','custom'],
+                ['Episódios musicais','Conteúdos com música como elemento narrativo.','Identifique música, apresentações ou competição musical quando constarem nas fontes.','custom']
+            ];for(const [name,description,instructions,kind] of templates)insert.run(name,description,instructions,kind,name==='Madrugada tranquila'?1:0,1,now,now);
+        },
+    },
+    {
+        version: 10,
+        name: 'ai_processing_progress_and_activity',
+        up(db) {
+            db.exec(`
+                ALTER TABLE ai_analysis_jobs ADD COLUMN stage TEXT NOT NULL DEFAULT 'queued';
+                ALTER TABLE ai_analysis_jobs ADD COLUMN current_label TEXT;
+                ALTER TABLE ai_analysis_items ADD COLUMN request_count INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE ai_analysis_items ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE ai_analysis_items ADD COLUMN output_tokens INTEGER NOT NULL DEFAULT 0;
+                CREATE TABLE ai_activity_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id INTEGER NOT NULL REFERENCES ai_analysis_jobs(id) ON DELETE CASCADE,
+                    item_id INTEGER REFERENCES ai_analysis_items(id) ON DELETE SET NULL,
+                    event_type TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE INDEX ai_activity_job_idx ON ai_activity_events(job_id,id);
+            `);
+        },
+    },
 ];
 
 /** Apply pending migrations only after a SQLite online backup of the current database. */

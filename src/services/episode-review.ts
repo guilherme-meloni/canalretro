@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import Database from 'better-sqlite3';
 import { MatchProposal, EpisodeMatcher } from './tmdb-service';
 
@@ -14,6 +15,37 @@ export class EpisodeReviewService {
             this.db.prepare('SELECT id FROM episode_match_candidates WHERE media_id=? AND catalog_episode_id=? AND association_order=?').get(item.mediaId,item.catalogEpisodeId,item.associationOrder);
         return {...item,id:Number((row as any)?.id)};
     });}
+
+    storedOverviews(slug:string,season?:number,confirm?:string){
+        const tx=this.db.transaction(()=>{
+            const rows=this.db.prepare(`SELECT m.id,m.titulo,m.temporada,m.episodio,m.sinopse,
+                    c.id candidate,t.id catalog,trim(t.overview) overview
+                FROM media m JOIN tmdb_series_links l ON l.slug_serie=m.slug_serie
+                JOIN episode_match_candidates c ON c.media_id=m.id
+                JOIN tmdb_episode_catalog t ON t.id=c.catalog_episode_id AND t.tmdb_series_id=l.tmdb_series_id
+                WHERE m.slug_serie=? AND (? IS NULL OR m.temporada=?)
+                AND c.status IN ('manual','confirmed') AND c.locked=0 AND c.association_order=0
+                AND trim(coalesce(m.sinopse,''))='' AND trim(t.overview)<>''
+                AND NOT EXISTS(SELECT 1 FROM episode_metadata_locks WHERE media_id=m.id AND field_name IN ('overview','mapping'))
+                AND NOT EXISTS(SELECT 1 FROM episode_match_candidates b WHERE b.id<>c.id
+                    AND ((b.media_id=m.id AND (b.locked=1 OR b.status IN ('manual','confirmed','blocked') OR b.association_order>0))
+                    OR (b.catalog_episode_id=t.id AND b.status IN ('manual','confirmed'))))
+                ORDER BY m.id LIMIT 100`).all(slug,season??null,season??null) as any[];
+            const token=createHash('sha256').update(JSON.stringify([slug,season,rows])).digest('hex');
+            if(confirm!==undefined){
+                if(!rows.length||confirm!==token)throw Error('Sinopses ou correspondências alteradas. Confira a prévia novamente.');
+                const save=this.db.prepare('UPDATE media SET sinopse=? WHERE id=?');
+                const history=this.db.prepare(`INSERT INTO episode_metadata_history(media_id,candidate_id,operation,before_json,after_json,created_at)
+                    VALUES(?,?,'stored_overview',?,?,?)`);
+                for(const r of rows){
+                    save.run(r.overview,r.id);
+                    history.run(r.id,r.candidate,JSON.stringify({sinopse:r.sinopse}),JSON.stringify({sinopse:r.overview,catalog:r.catalog}),this.now());
+                }
+            }
+            return {token,rows};
+        });
+        return confirm===undefined?tx():tx.immediate();
+    }
 
     approve(candidateId:number,fields:ApplyField[]=[]):void{
         const tx=this.db.transaction(()=>{
@@ -148,6 +180,11 @@ export class EpisodeReviewService {
         const tx=this.db.transaction(()=>{
             const history=this.db.prepare('SELECT * FROM episode_metadata_history WHERE id=? AND undone_at IS NULL').get(historyId) as any;
             if(!history)throw new Error('No reversible history found');const before=JSON.parse(history.before_json);
+            if(history.operation==='stored_overview'){
+                const restore=this.db.prepare(`UPDATE media SET sinopse=? WHERE id=? AND sinopse=?
+                    AND NOT EXISTS(SELECT 1 FROM episode_metadata_locks WHERE media_id=media.id AND field_name='overview')`);
+                if(!restore.run(before.sinopse,history.media_id,JSON.parse(history.after_json).sinopse).changes)throw Error('Sinopse protegida ou alterada.');
+            }
             if(before.media){const m=before.media;this.db.prepare('UPDATE media SET titulo=?,sinopse=?,temporada=?,episodio=?,thumb_path=? WHERE id=?').run(m.titulo,m.sinopse,m.temporada,m.episodio,m.thumb_path,history.media_id);}
             if(before.locks&&before.media){
                 for(const field of Object.keys(before.locks as object)){const prior=(before.locks as Record<string,any>)[field];

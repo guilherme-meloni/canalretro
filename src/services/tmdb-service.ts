@@ -113,7 +113,7 @@ export class TmdbService {
         return result;
     }
 
-    async getSeason(tmdbId: number, seasonNumber: number, language = 'pt-BR'): Promise<TmdbEpisode[]> {
+    async getSeason(tmdbId: number, seasonNumber: number, language = 'pt-BR', persist = true): Promise<TmdbEpisode[]> {
         if (!Number.isInteger(seasonNumber) || seasonNumber < 0) throw new Error('Invalid season number');
         const data = await this.request(`/tv/${tmdbId}/season/${seasonNumber}`, { language });
         if (!Array.isArray(data.episodes)) throw new Error('TMDB season response schema invalid');
@@ -134,7 +134,7 @@ export class TmdbService {
                 airDate: typeof row.air_date === 'string' ? row.air_date : null, stillPath: typeof row.still_path === 'string' ? row.still_path : null,
                 runtime: finiteInt(row.runtime), episodeType: typeof row.episode_type === 'string' ? row.episode_type : 'standard' });
         }
-        write(episodes);
+        if(persist) write(episodes);
         return episodes;
     }
 

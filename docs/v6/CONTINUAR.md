@@ -1,5 +1,40 @@
 # Continuidade CanalRetro v6
 
+## 6C • Adendo de 24/12/2026
+
+Ver [aprovação, reversão, sinopses, backup e testes](FASE-6C.md). Implementação no workspace e build dist-dev. Sem mudança de esquema ou aplicação no catálogo real. O processo DEV não foi reiniciado. Conferir trabalhos ativos e obter autorização antes de reiniciar. Preservar o conjunto de três bancos e todas as alterações locais. As decisões para fases posteriores estão apenas registradas no PLANO.md. O pedido original da 6C não apareceu no histórico disponível, conferir eventual escopo adicional.
+
+## 6B.2 • Auditoria e qualidade em 24/12/2026
+
+Central 6B.1 aprovada visualmente. Manter as cinco abas. DEV 3001 com validação 6B.2.1 e prévias locais de recuperação e de associação TMDB separadas. Ver [relatório e roteiro](FASE-6B.2.md). Trabalho 7 com 36 episódios de A Grande Família preservado. Somente em cópia temporária, 73 de 311 propostas passaram a 204 de 311 disponíveis para revisão. As 131 recuperações e 34 correspondências elegíveis aguardam decisão do usuário. Não aplicar ao catálogo real nem iniciar Gemini sem autorização. Backups verificados em .dev-v6/data/backup-6b2-yc4vvz4s/. Sem alteração estrutural. Build DEV, 11 testes de análise, suíte completa de 16 arquivos e Playwright com banco temporário passaram. Sem commit ou push. Permanecer na 6B.2.
+
+## 6B.1 • Refinamento da Central de IA em 23/12/2026
+
+DEV 3001 serve a Central em cinco abas, iniciando em Para revisar. Na conferência havia cinco trabalhos concluídos e uma análise parcial aguardando decisão (uma categoria e duas intensidades). O resultado 5 só preserva o total de sete descartes. A auditoria individual começa nas novas respostas e acompanha o cache novo, sem reconstrução de registros anteriores.
+
+As marcas de arquivo e lixeira ficam em canalretro.db.reviews.sqlite, junto ao banco DEV. Preservar esse arquivo junto com o banco em backups e restaurações. A exclusão definitiva é separada e restrita a registros descartados sem aplicação, decisão ou revisão pendente. Limpezas genéricas preservam trabalhos ativos e propostas pendentes. A contabilização diária continua em ai_usage_events.
+
+Build DEV, 23 testes direcionados e Chromium com 500 trabalhos simulados passaram. Verificados paginação, integridade SQLite, prévia, restauração e proteção do consumo e das aplicações. Sem análise real, exclusão de dados do usuário, commit ou push. Aguardando revisão manual da interface.
+
+## 6B.1 • Entrega 5 e ponto de retomada em 23/12/2026
+
+DEV 3001 atualizado com classification-v2.1. Ver [diagnóstico, integrações, limitações e roteiro](FASE-6B.1.md). Fontes opcionais em Ajustes e série, pesquisa e identificação auxiliar, revisão parcial, edição auditada e nova análise pelo modal. Histórico v1 preservado. Build DEV, suíte completa de 16 arquivos, sintaxe dos módulos, diff e teste direcionado Chromium com respostas simuladas passaram. Rotas verificadas no DEV com API protegida (401) e módulo JS disponível (200). APIs públicas exercitadas sem Gemini. Próxima validação é uma análise explícita do usuário. Não iniciar Fase 7. IMDb apenas por referência. Permissões de wikis candidatas e fornecedor oficial JSON continuam pendentes.
+
+
+## Estado atual — Fase 6B em implementação local (2026-12-23)
+
+A Fase 6A foi validada pelo usuário. O teste real de conexão previamente autorizado concluiu com 1 requisição, 12 tokens e 0 falhas; a credencial já existe no ambiente DEV e não deve ser solicitada, exibida ou alterada. A implementação da Fase 6B tem migrations 9 e 10, serviço estruturado, cache/fila, monitor persistente, rotas autenticadas, botão com confirmação e central de revisão; consulte `docs/v6/FASE-6B.md`. O diagnóstico encontrou a assistência desativada (`assistance_enabled=0`); a tentativa chegou ao backend e recebeu 409, sem job nem chamada ao Gemini. O modal agora exibe esse estado antes do envio. Build e suíte final passaram (15/15). Nenhuma análise real foi iniciada.
+
+Nota de preservação: leitura somente do `.dev-v6/data/canalretro.db` encontrou 36 episódios `gumball`, mas 0 associações `Comédia` na tabela `metadata_assignments`; há 1 associação manual de `Humor absurdo` no episódio “Gumball 01 - Lokendo RMZ”. Não alterar nem tentar reconstruir essas classificações sem esclarecimento.
+
+## Estado atual — Fase 6A em implementação local (2026-12-21)
+
+Fase 5.5 foi aprovada pelo usuário; esta etapa implementa somente infraestrutura de IA. Ver `FASE-6A.md`. Migration 8 acrescenta configuração local, métricas e tabela preparada para cache. A integração usa o SDK oficial `@google/genai` e modelo inicial `gemini-3.1-flash-lite`; nenhum segredo está cadastrado e nenhum conteúdo real foi enviado.
+
+Cadastro de chave: `npm run ai:setup` no terminal do DEV. A tela Configurações mostra credencial apenas como estado booleano e oferece teste manual genérico. Sem chamada automática, sem fallback pago e com repetição do SDK desligada. Migration 8 aplicada somente ao banco DEV. Build passou, suíte completa passou com 14 arquivos/0 falhas, testes direcionados da IA 7/7 e diff checks limpos. DEV ativo em PID 207195 na porta 3001; GET `/admin` retorna 200 e `/api/admin/ai/status` sem sessão retorna 401. Não há chave configurada nem teste real ao Gemini. A verificação visual autenticada ainda depende do usuário; não foi automatizado o login do administrador.
+
+Arquivos principais: `src/services/ai-assistant.ts`, `src/services/gemini-provider.ts`, `src/routes/admin-ai.ts`, `scripts/ai-setup.js`, `public/admin/js/pages/settings.js`, `tests/ai-assistant.test.ts`. O estado DEV/porta/Tailscale deve ser consultado com `npm run dev:status`; após compilar, reiniciar somente pelo `npm run dev:isolated` se necessário. Não executar `dev:setup`.
+
 ## RETOMADA FASE 5.5 — validação local 2026-12-21
 
 ### Atualização pós-instalação de dependências (posterior às notas abaixo)
@@ -171,3 +206,15 @@ npm run tmdb:dev -- preview futurama --dry-run
 - Ambiente de desenvolvimento parado; `npm run dev:status` reportou `.dev-v6` configurado em `127.0.0.1:3001`. Produção permanece separada em `/home/servidor/projetos/TV-prod`, sem acesso nesta validação.
 - Build e suíte passaram: npm run build:dev; npm test 13 arquivos, 0 falhas. Diff checks passaram. Mudanças Fase 5 permanecem sem stage/commit; canalretro-studio.html e retroplay.sh continuam não rastreados.
 - Próxima ação: validação manual do usuário das categorias, herança, lotes e telas de organização. Não fazer commit antes da aprovação visual e não iniciar Fase 6.
+
+## 6B.1 • Entrega 1
+Quatro resultados v1 insuficientes. Os dois episódios tinham sinopse vazia e vínculo não confirmado. As séries tinham sinopse e nenhuma lista de personagens. O catálogo de Gumball contém O Robô, mas o prompt não o usava. A resposta bruta não foi guardada. Corrigidos o filtro de personagens, o descarte integral por listas ausentes e a exigência de classificação global. Prompt classification-v2 com evidências independentes. Build DEV e seis testes de análise passaram em bancos temporários. Sem chamada real ou reprocessamento.
+
+## 6B.1 • Entrega 2
+DEV 3001 atualizado. Pesquisa opcional no catálogo TMDB e APIs públicas, cache SQLite adjacente ao banco DEV, isolamento de erros e opções no modal. Consultas públicas reais com Gumball retornaram TVmaze 5, Wikidata 3, Wikipedia PT 3 e EN 3. Testes de enriquecimento e análise passaram. A resposta do Gemini v2 ainda depende de teste explícito do usuário.
+
+## 6B.1 • Entrega 3
+Adaptadores para busca MediaWiki por trechos e JSON oficial por contrato, ambos opcionais por série, com licença e permissão declaradas. Três testes de enriquecimento passaram. Fandom e Infosphere inacessíveis para verificação. Wikisimpsons tem licença de texto CC BY-SA 3.0, API não validada. Nenhuma dessas wikis vem ativa. Não presumir autorização.
+
+## 6B.1 • Entrega 4
+IMDb somente como referência por ID IMDb de Wikidata/TVmaze. Não há consulta direta, importação nem credencial. A API oficial depende de assinatura AWS, incompatível com o escopo gratuito atual. Autorização de uso pessoal de arquivos não permite criar catálogo derivado indiscriminadamente.

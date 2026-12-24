@@ -5,13 +5,14 @@ import { route } from './router.js';
 import { state } from './state.js';
 
 function applyVisualPreferences(){document.documentElement.dataset.density=state.preferences.density||'normal';document.documentElement.dataset.fontSize=state.preferences.fontSize||'normal';}
+async function updateAIIndicator(){const node=document.querySelector('#ai-global-state');if(!node)return;try{const data=await get('/api/admin/ai/activity'),job=data.job,assistant=data.assistant;if(job?.status==='running'){node.textContent=job.stage==='sending'?'IA · Aguardando Gemini':`IA · Analisando ${job.processed}/${job.requested}`;node.dataset.state=job.stage==='sending'?'waiting':'active';}else if(job?.status==='queued'){node.textContent='IA · Na fila';node.dataset.state='active';}else if(job?.status==='paused'){node.textContent='IA · Pausada';node.dataset.state='paused';}else if(job?.status==='failed'){node.textContent='IA · Erro';node.dataset.state='error';}else if(data.pending){node.textContent=`IA · ${data.pending} ${data.pending===1?'análise':'análises'} para revisar`;node.dataset.state='review';}else if(!assistant?.assistanceEnabled){node.textContent='IA · Desativada';node.dataset.state='off';}else if(!assistant?.credentialConfigured){node.textContent='IA · Sem chave';node.dataset.state='error';}else{node.textContent='IA · Disponível';node.dataset.state='ready';}}catch{node.textContent='IA · Indisponível';node.dataset.state='error';}}
 
 let activated = false;
 function activate() {
   if (activated) return; activated = true; applyVisualPreferences();
   installShortcuts(); document.querySelector('#logout').addEventListener('click', async () => { try { await post('/api/admin/logout'); } finally { authView(false); } });
   document.addEventListener('click', event => { if (event.target.closest('[data-dialog-close]')) document.querySelector('#dlg').close(); if (event.target.closest('[data-retry]')) route(); });
-  const clock = document.querySelector('#clock'), tick = () => clock.textContent = new Date().toLocaleTimeString('pt-BR'); tick(); setInterval(tick,1000);
+  const clock = document.querySelector('#clock'), tick = () => clock.textContent = new Date().toLocaleTimeString('pt-BR'); tick(); setInterval(tick,1000);document.querySelector('#ai-global-state').onclick=()=>location.hash='#revisoes';window.addEventListener('ai-updated',updateAIIndicator);void updateAIIndicator();setInterval(updateAIIndicator,5000);
   window.addEventListener('hashchange', route); window.addEventListener('studio:auth-expired', () => authView(false));
 }
 

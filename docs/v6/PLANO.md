@@ -49,13 +49,26 @@
 - Aceitação: alteração da série só atualiza valores herdados. Classificações reais ainda não foram aplicadas.
 
 ## Fase 6 — Gemini e revisão
-- [ ] Consultar documentação oficial antes da integração; usar modo gratuito sem fallback pago.
-- [ ] Criar fila SQLite retomável, limites configuráveis e cache persistente.
-- [ ] Validar saída estruturada e implementar autonomia assistida (padrão), semi e automática.
-- [ ] Criar central de revisão, aprovação, rejeição, bloqueio e desfazer.
+- [x] Fase 6A: consultar documentação oficial, usar SDK oficial, modelo configurável, credencial local DEV, teste manual explícito e limites locais sem fallback pago.
+- [x] Fase 6A: métricas persistentes, validação JSON local, timeout, sem repetição automática, APIs autenticadas e painel sanitizado.
+- [~] Fase 6B: migration 9, fila/cache persistentes, contexto mínimo e análise sob demanda implementados; validação final de browser e checks pendente.
+- [~] Fase 6B: central de revisão, aprovação parcial, rejeição, ignorar, desfazer e modelos/preferências implementados; confirmar UX autenticada. Nenhuma alteração efetiva sem aprovação explícita.
 - Aceitação: sem chave/IA o serviço e a transmissão funcionam; testes usam mocks.
 
+Detalhes da etapa concluída em `FASE-6A.md`.
+
+## Fase 6C — Aprovação e aplicação local
+
+- [x] Processar propostas independentes com prévia confirmada, seleção entre páginas e reversão por lote. Ver [escopo e validação](FASE-6C.md).
+- [x] Oferecer aplicação de sinopses já armazenadas com vínculo confirmado, respeitando dados locais e bloqueios.
+- [x] Retomar espera por RPM local antes do envio, preservando pausas manuais.
+
 ## Fase 7 — Bumpers virtuais e streaming
+
+Decisão editorial registrada na 6C, para implementação futura. Coletâneas longas são fontes de edição virtual. Não transmitir a coletânea integralmente em intervalos automáticos.
+
+- [ ] Distinguir arquivo de origem, coletânea, bumper individual, bumper virtual, chamada, comercial e identificação de emissora.
+- [ ] Configurar duração máxima por tipo. Somente trechos publicados e elegíveis poderão entrar na programação automática. Validar os arquivos de até 95 minutos identificados na auditoria.
 - [ ] Criar segmentos com intervalos [início, fim), mantendo arquivos legados como segmento completo.
 - [ ] Atualizar todos os schedulers/rotas para referenciar segmento e calcular offset absoluto.
 - [ ] Implementar Range e transcode respeitando limite final sem confundir segundos e bytes.
@@ -68,6 +81,8 @@
 - Aceitação: marcar vários trechos sem recodificar nem alterar fonte.
 
 ## Fase 9 — Programação multiemissora
+
+Preservar as faixas vazias de A Grande Família (485 episódios) e Os Simpsons (506). Os 991 episódios ficam fora do sorteio principal até decisão editorial explícita por emissora. Classificação, atualização do catálogo e migração não constituem essa autorização.
 - [ ] Adicionar blocos configuráveis e prévia de grade independente por emissora.
 - [ ] Generalizar scheduler sem processo/tabela duplicados por emissora.
 - [ ] Implementar filtros, pontuação, variedade e fallback seguro.
@@ -79,6 +94,18 @@
 - Aceitação: desempenho adequado em banco sintético com 1.500 episódios.
 
 ## Fase 11 — Validação e documentação final
+
+### Bloqueadores de lançamento identificados em 24/12/2026
+
+Registro de planejamento. Nenhuma mudança operacional autorizada pela Fase 6C.
+
+- [ ] Desvincular a habilitação de serviços de IA do modo DEV e a localização das credenciais da estrutura DEV.
+- [ ] Ensaiar migração e reversão em cópias. Incluir banco principal, revisões e fontes em backups e restaurações coordenadas. Conferir histórico, decisões, lixeira, arquivo, cotas e configurações.
+- [ ] Reconciliar os IDs divergentes de arquivos entre ambientes por identidade e caminho. Evitar somar contadores de históricos com origem comum.
+- [ ] Resolver a elegibilidade de bumpers de até 95 minutos conforme Fase 7 e os IDs de mídia incorretos exibidos nos intervalos.
+- [ ] Limitar transcodificações globalmente, tratar indisponibilidade do NAS e validar FFmpeg em operação real e simultânea no hardware de destino.
+- [ ] Revisar segurança das sessões administrativas e separar ações administrativas dos controles de espectadores.
+
 - [ ] Rodar testes, build, migração simulada e verificações desktop/mobile.
 - [ ] Corrigir regressões e atualizar documentação operacional.
 - [ ] Registrar com precisão tudo que não foi executado.
