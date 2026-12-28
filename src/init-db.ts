@@ -1,11 +1,10 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
-import { applyMigrations } from './db/migrations';
 
-const dbPath = process.env.CANALRETRO_DB_PATH || path.join(__dirname, '../data/canalretro.db');
+const dbPath = path.join(__dirname, '../data/canalretro.db');
 
-const initDb = async () => {
+const initDb = () => {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     const db = new Database(dbPath);
     db.pragma('journal_mode = WAL');
@@ -110,7 +109,6 @@ const initDb = async () => {
                 db.exec("ALTER TABLE schedule ADD COLUMN canal TEXT NOT NULL DEFAULT 'retro'");
             }
         })();
-        await applyMigrations(db, dbPath);
     } finally {
         db.close();
     }
@@ -120,8 +118,5 @@ const initDb = async () => {
 export { initDb };
 
 if (require.main === module) {
-    initDb().catch(error => {
-        console.error('Database initialization failed:', error);
-        process.exitCode = 1;
-    });
+    initDb();
 }
