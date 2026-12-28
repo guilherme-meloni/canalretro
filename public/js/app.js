@@ -30,14 +30,10 @@ const state = {
     currentItemId: null,
     hideTimer: null
 };
-let movieSeekNative = true;
-let movieStreamOffset = 0;
 
 // Elementos DOM
 const nodes = {
     player: document.getElementById('player'),
-    moviePicker: document.getElementById('movie-picker'),
-    movieGrid: document.getElementById('movie-grid'),
     overlay: document.getElementById('info-overlay'),
     title: document.getElementById('info-title'),
     subtitle: document.getElementById('info-subtitle'),
@@ -63,79 +59,6 @@ const nodes = {
     sonoSelectionChips: document.getElementById('sono-selection-chips'),
     btnSonoComecar: document.getElementById('btn-sono-comecar')
 };
-
-// Filme sob demanda: fluxo isolado dos canais sincronizados por horário.
-document.getElementById('btn-movie-mode').addEventListener('click', openMoviePicker);
-
-async function openMoviePicker() {
-    tap();
-    nodes.movieGrid.innerHTML = '<p>Carregando filmes…</p>';
-    nodes.moviePicker.showModal();
-    try {
-        const response = await fetch('/api/filmes/catalogo');
-        if (!response.ok) throw new Error('Falha ao carregar catálogo');
-        const filmes = await response.json();
-        nodes.movieGrid.replaceChildren();
-        if (!filmes.length) {
-            nodes.movieGrid.innerHTML = '<p>Nenhum filme cadastrado. Faça um rescan da biblioteca no painel admin.</p>';
-            return;
-        }
-        for (const filme of filmes) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'sono-catalog-button movie-picker-item';
-            const title = document.createElement('strong');
-            title.textContent = filme.titulo;
-            const detail = document.createElement('span');
-            detail.textContent = `${Math.floor(filme.duracao_segundos / 60)} min`;
-            button.append(title, detail);
-            button.addEventListener('click', () => startMovie(filme));
-            nodes.movieGrid.appendChild(button);
-        }
-    } catch (error) {
-        nodes.movieGrid.innerHTML = '<p>Não foi possível carregar o catálogo de filmes.</p>';
-        console.error(error);
-    }
-}
-
-function startMovie(filme) {
-    nodes.moviePicker.close();
-    state.currentChannel = 'filme-solo';
-    playerFrame.classList.add('is-movie-mode');
-    state.currentItemId = `filme-${filme.id}`;
-    movieSeekNative = filme.seek_nativo !== false;
-    movieStreamOffset = 0;
-    nodes.playerOffair.classList.remove('is-visible');
-    updateNextProgramme(null);
-    nodes.player.controls = true;
-    nodes.player.autoplay = true;
-    nodes.player.src = `/stream/filme/${filme.id}`;
-    nodes.player.load();
-    nodes.player.currentTime = 0;
-    nodes.player.play().catch(() => {});
-    nodes.badge.textContent = 'MODO FILME';
-    nodes.badge.style.backgroundColor = 'var(--yellow-b)';
-    nodes.title.textContent = filme.titulo;
-    nodes.subtitle.textContent = '';
-    document.getElementById('watch-now').textContent = filme.titulo;
-    for (const control of document.querySelectorAll('[data-channel], .tuner__ch[data-slug]')) {
-        control.classList.remove('is-active');
-        if (control.matches('button')) control.setAttribute('aria-pressed', 'false');
-    }
-    showOverlay();
-}
-
-nodes.player.addEventListener('seeked', () => {
-    if (state.currentChannel !== 'filme-solo' || movieSeekNative) return;
-    const filmeId = String(state.currentItemId).replace('filme-', '');
-    movieStreamOffset += nodes.player.currentTime;
-    const wasPaused = nodes.player.paused;
-    nodes.player.src = `/stream/filme/${filmeId}?t=${movieStreamOffset}`;
-    nodes.player.load();
-    nodes.player.addEventListener('loadedmetadata', () => {
-        if (!wasPaused) nodes.player.play().catch(() => {});
-    }, { once: true });
-});
 
 // Vibração tátil leve, se suportada (feedback de "brutalismo digital")
 function tap() {
@@ -744,7 +667,7 @@ nodes.btnSonoComecar.addEventListener('click', iniciarSonoMultiplo);
 
 nodes.btnSono.addEventListener('click', () => { tap(); window.toggleSonoPicker(true); });
 
-for (const dialog of [nodes.sheet, nodes.sonoPicker, nodes.moviePicker]) {
+for (const dialog of [nodes.sheet, nodes.sonoPicker]) {
     dialog.querySelector('.modal-close').addEventListener('click', () => dialog.close());
     dialog.addEventListener('click', event => {
         if (event.target === dialog) dialog.close();
@@ -904,9 +827,6 @@ function renderChannels(channels) {
 let syncErrorStreak = 0;
 
 async function sync() {
-    // A reprodução sob demanda é controlada pelo próprio elemento de vídeo;
-    // o polling dos canais não deve corrigir posição nem retomar o filme.
-    if (state.currentChannel === 'filme-solo') return;
     if (remoteControllerActive) return;
     const channel = state.currentChannel;
     const url = channel === 'retro' ? '/api/now' : `/api/canal/${encodeURIComponent(channel)}/now`;
@@ -1076,8 +996,6 @@ async function switchChannel(slug) {
     syncErrorStreak = 0;
 
     state.currentChannel = slug;
-    playerFrame.classList.remove('is-movie-mode');
-    nodes.player.controls = false;
     for (const control of document.querySelectorAll('[data-channel], .tuner__ch[data-slug]')) {
         const active = (control.dataset.channel || control.dataset.slug) === slug;
         control.classList.toggle('is-active', active);
@@ -1210,7 +1128,7 @@ function stepChannel(direction) {
 document.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
         event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]') ||
-        nodes.sheet.open || nodes.sonoPicker.open || nodes.moviePicker.open) return;
+        nodes.sheet.open || nodes.sonoPicker.open) return;
 
     const key = event.key.toLowerCase();
     if (event.shiftKey && key !== 'n') return;

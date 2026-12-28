@@ -12,25 +12,16 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { CanalConfig } from './types';
 import { initDb } from './init-db';
-import { scanMedia, startManagedScan, getManagedScan, controlManagedScan, discoverSeriesFolders } from './services/scanner';
+import { scanMedia } from './services/scanner';
 import { Scheduler } from './services/scheduler';
 import { MovieScheduler } from './services/movie-scheduler';
 import { SeriesScheduler } from './services/series-scheduler';
 import { openRemoteAudio, remoteRoutes } from './services/remote';
-import { stationAdminRoutes } from './routes/admin-stations';
-import { MultiStationScheduler } from './services/multi-station-scheduler';
-import { adminTmdbRoutes } from './routes/admin-tmdb';
-import { adminStudioRoutes } from './routes/admin-studio';
-import { adminCategorizationRoutes } from './routes/admin-categorization';
-import { adminAIRoutes } from './routes/admin-ai';
-import { AIAssistantService, readGeminiKey } from './services/ai-assistant';
-import { GeminiProvider } from './services/gemini-provider';
-import { AIAnalysisService } from './services/ai-analysis';
 
-const configPath = process.env.CANALRETRO_CONFIG_PATH || path.join(__dirname, '../canal.config.json');
+const configPath = path.join(__dirname, '../canal.config.json');
 let config: CanalConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
 
-const dbPath = process.env.CANALRETRO_DB_PATH || path.join(__dirname, '../data/canalretro.db');
+const dbPath = path.join(__dirname, '../data/canalretro.db');
 const db = new Database(dbPath);
 // WAL: leitores e escritores não se bloqueiam mutuamente. busy_timeout: se
 // mesmo assim colidir com outro processo escrevendo (ex: script do TMDB
@@ -60,14 +51,12 @@ server.register(remoteRoutes);
 const scheduler = new Scheduler(config);
 const movieScheduler = new MovieScheduler(config);
 const seriesScheduler = new SeriesScheduler(config);
-const multiStationScheduler = new MultiStationScheduler(db);
 
 // Run schedulers every 5 seconds
 setInterval(() => {
     scheduler.run().catch(console.error);
     movieScheduler.run().catch(console.error);
     seriesScheduler.run().catch(console.error);
-    try { multiStationScheduler.run(); } catch (error) { console.error('Multi-station scheduler error:', error); }
 }, 5000);
 
 // Static files
@@ -75,12 +64,11 @@ server.register(fastifyStatic, {
     root: path.join(__dirname, '../public'),
     prefix: '/',
 });
-server.get('/tv', async (_request, reply) => reply.sendFile('tv/index.html'));
 
 // Cookie & Session
 server.register(fastifyCookie);
 server.register(fastifySession, {
-    secret: process.env.CANALRETRO_SESSION_SECRET || 'a-very-long-and-secure-secret-key-for-session',
+    secret: 'a-very-long-and-secure-secret-key-for-session',
     cookie: { secure: false } // Change to true if using HTTPS
 });
 
@@ -124,7 +112,7 @@ server.get('/api/now', async (request, reply) => {
     let episodio = null;
 
     if (mediaInfo) {
-        serie = { ...(config.series[mediaInfo.slug_serie] || { nome: mediaInfo.slug_serie }), thumb: `/poster/${encodeURIComponent(mediaInfo.slug_serie)}` };
+        serie = config.series[mediaInfo.slug_serie] || { nome: mediaInfo.slug_serie };
         episodio = {
             temporada: mediaInfo.temporada,
             numero: mediaInfo.episodio,
@@ -144,7 +132,6 @@ server.get('/api/now', async (request, reply) => {
         seek_segundos: seek,
         duracao_restante: (current.end_time - now) / 1000,
         serie,
-        poster: serie?.thumb || null,
         episodio,
         proximo: next ? { tipo: next.tipo, nome: next.tipo === 'episodio_parte' ? 'Episódio' : next.tipo } : null,
         proximo_programa: nextProgram(nextEpisode, now),
@@ -159,9 +146,6 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
     if (slug === 'filmes' || slug === 'dormir') {
         return getLinearNow(slug);
     }
-
-    const station = db.prepare('SELECT * FROM stations WHERE slug = ? AND active = 1 AND legacy_channel IS NULL').get(slug) as any;
-    if (station) return getStationNow(station);
 
     const now = Date.now();
     const channel = db.prepare("SELECT * FROM serie_channels WHERE slug_serie = ?").get(slug) as any;
@@ -198,37 +182,12 @@ server.get('/api/canal/:slug/now', async (request, reply) => {
             temporada: media.temporada,
             numero: media.episodio,
             titulo: media.titulo,
-            sinopse: media.sinopse,
             progress: `ep ${currentProgress} de ${totalEpisodes.count}`
         },
         proximo,
         proximo_programa: proximo ? { titulo: proximo.titulo, inicio: channel.end_time, em_segundos: (channel.end_time - now) / 1000 } : null
     };
 });
-
-async function getStationNow(station: any) {
-    const now = Date.now();
-    const current = db.prepare('SELECT * FROM schedule WHERE station_id = ? AND start_time <= ? AND end_time > ? ORDER BY start_time DESC LIMIT 1')
-        .get(station.id, now, now) as any;
-    if (!current) return { error: 'Nothing playing', station: { id: station.id, slug: station.slug, name: station.name } };
-    const media = current.tipo === 'episodio_completo'
-        ? db.prepare('SELECT * FROM media WHERE id = ?').get(current.media_id) as any
-        : null;
-    const next = db.prepare('SELECT * FROM schedule WHERE station_id = ? AND start_time >= ? ORDER BY start_time LIMIT 1').get(station.id, current.end_time) as any;
-    const seek = (now - current.start_time) / 1000 + Number(current.seek_inicio || 0);
-    return {
-        item_id: current.id,
-        tipo: current.tipo,
-        caminho: isNative(current.caminho_arquivo) ? `/stream/${current.id}` : `/stream/${current.id}?t=${seek.toFixed(3)}`,
-        seek_segundos: seek,
-        duracao_restante: (current.end_time - now) / 1000,
-        serie: { nome: station.name, thumb: station.logo_path },
-        episodio: media ? { temporada: media.temporada, numero: media.episodio, titulo: media.titulo, sinopse: media.sinopse } : null,
-        proximo: next ? { tipo: next.tipo, nome: next.tipo } : null,
-        faixa_atual: current.faixa_horaria,
-        station_id: station.id,
-    };
-}
 
 // Canais lineares que usam a tabela `schedule` mas não são o Retro: 'filmes'
 // (mesma engine de blocos+bumpers, catálogo diferente) e 'dormir' (um item
@@ -293,131 +252,10 @@ server.get('/api/canais', async () => {
     }));
 
     return [
-        // `retro` remains the public slug for existing web, TV and Android clients.
-        { slug: 'retro', nome: 'Cartoon Network', type: 'retro', poster: '/assets/images/retro-poster.jpg' },
+        { slug: 'retro', nome: 'Canal Retro', type: 'retro', poster: '/assets/images/retro-poster.jpg' },
         { slug: 'filmes', nome: 'Canal Filmes', type: 'retro', poster: '/assets/images/filme-poster.jpg' },
-        ...(db.prepare('SELECT slug, name, logo_path FROM stations WHERE active = 1 AND legacy_channel IS NULL ORDER BY name').all() as any[])
-            .map(station => ({ slug: station.slug, nome: station.name, type: 'station', poster: station.logo_path })),
         ...channels
     ];
-});
-
-// API do modo TV. O canal 01 sempre consulta a grade persistida original;
-// os demais canais são playlists virtuais determinísticas do catálogo.
-function tvChannels() {
-    const channels = [
-        // Keep the stable legacy id; only the user-facing name changes.
-        { id: 'retro', number: 1, name: 'Cartoon Network', type: 'original', accent: '#fabd2f' },
-        { id: 'filmes', number: 2, name: 'Canal Filmes', type: 'movies-linear', accent: '#fe8019' },
-    ];
-    for (const [slug, series] of Object.entries(config.series)) channels.push({
-        id: slug, number: channels.length + 1, name: series.nome, type: 'series',
-        accent: ['#83a598', '#b8bb26', '#d3869b', '#fb4934', '#fabd2f'][channels.length % 5]
-    });
-    for (const station of db.prepare("SELECT slug, name, primary_color FROM stations WHERE active = 1 AND legacy_channel IS NULL ORDER BY name").all() as any[]) {
-        channels.push({ id: station.slug, number: channels.length + 1, name: station.name, type: 'station', accent: station.primary_color } as any);
-    }
-    return channels;
-}
-const tvReference = 1700000000000;
-function tvHash(value: string) {
-    let h = 2166136261;
-    for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 16777619);
-    return h >>> 0;
-}
-function tvEpisodes() {
-    return db.prepare("SELECT id, slug_serie, titulo, temporada, episodio, sinopse, thumb_path, duracao_segundos, caminho_arquivo FROM media WHERE duracao_segundos > 0 ORDER BY id").all() as any[];
-}
-function tvPlaylist(channel: any, requestedIds?: number[]) {
-    let items = tvEpisodes();
-    if (requestedIds) {
-        const byId = new Map(items.map(item => [item.id, item]));
-        items = requestedIds.map(id => byId.get(id)).filter(Boolean);
-    } else if (channel.type === 'classic') items = items.filter(item => item.temporada != null && item.temporada <= 4);
-    else if (channel.type === 'modern') {
-        const seasons = items.map(item => Number(item.temporada)).filter(Number.isFinite);
-        const threshold = Math.max(1, (seasons.length ? Math.max(...seasons) : 1) - 3);
-        items = items.filter(item => Number(item.temporada) >= threshold);
-    } else if (channel.type === 'editorial' || channel.type === 'radio') items = [];
-    if (channel.type === 'shuffle') items.sort((a, b) => tvHash('canal24h-v1:' + a.id) - tvHash('canal24h-v1:' + b.id) || a.id - b.id);
-    return items;
-}
-function tvVirtualNow(channel: any, now: number, ids?: number[]) {
-    const playlist = tvPlaylist(channel, ids);
-    if (!playlist.length) return { available: false, channel, reason: channel.type === 'editorial' ? 'Seleção editorial ainda não configurada.' : channel.type === 'favorites' ? 'Adicione episódios aos favoritos neste dispositivo.' : 'Este canal ainda não tem conteúdo disponível.' };
-    const durations = playlist.map(item => Math.max(1, Number(item.duracao_segundos)));
-    const total = durations.reduce((sum, duration) => sum + duration, 0);
-    let offset = ((Math.floor((now - tvReference) / 1000) % total) + total) % total;
-    let index = 0;
-    while (offset >= durations[index] && index < durations.length - 1) { offset -= durations[index]; index++; }
-    const item = playlist[index];
-    const start = now - offset * 1000;
-    const next = playlist[(index + 1) % playlist.length];
-    return { available: true, channel, program: item, next, start, end: start + durations[index] * 1000, position: offset, duration: durations[index], playlistId: channel.id + ':v1:' + item.id + ':' + (start - offset * 1000) };
-}
-server.get('/api/tv/catalog', async () => ({
-    serverTime: Date.now(),
-    channels: tvChannels().map(channel => ({ ...channel, enabled: true })),
-    episodes: tvEpisodes().map(({ caminho_arquivo, ...item }) => item),
-}));
-server.get('/api/tv/now/:channelId', async (request, reply) => {
-    const { channelId } = request.params as { channelId: string };
-    const channel = tvChannels().find(item => item.id === channelId);
-    if (!channel) return reply.code(404).send({ error: 'Canal não encontrado' });
-    const now = Date.now();
-    if ((channel as any).type === 'station') {
-        const station = db.prepare('SELECT * FROM stations WHERE slug = ? AND active = 1').get(channelId) as any;
-        const data = await getStationNow(station) as any;
-        if (data.error) return { serverTime: now, available: false, channel, reason: 'Emissora sem programação ou conteúdo.' };
-        const current = db.prepare('SELECT * FROM schedule WHERE station_id = ? AND start_time <= ? AND end_time > ? ORDER BY start_time DESC LIMIT 1').get(station.id, now, now) as any;
-        return { serverTime: now, available: true, channel, program: data.episodio, stream: data.caminho, native: isNative(current.caminho_arquivo), start: current.start_time, end: current.end_time, position: data.seek_segundos, duration: (current.end_time - current.start_time) / 1000, next: data.proximo, playlistId: station.id + ':' + current.id };
-    }
-    if (channel.type === 'movies-linear') {
-        const data = await getLinearNow('filmes') as any;
-        if (data.error) return { serverTime: now, available: false, channel, reason: 'Canal Filmes sem programação no momento.' };
-        const current = db.prepare("SELECT * FROM schedule WHERE canal = 'filmes' AND start_time <= ? AND end_time > ? ORDER BY start_time DESC LIMIT 1").get(now, now) as any;
-        return { serverTime: now, available: true, channel, program: { titulo: data.serie?.nome || data.episodio?.titulo || 'Filmes', sinopse: data.episodio?.sinopse }, stream: data.caminho, native: isNative(current.caminho_arquivo), start: current.start_time, end: current.end_time, position: data.seek_segundos, duration: (current.end_time - current.start_time) / 1000, next: data.proximo_programa ? { titulo: data.proximo_programa.titulo } : null, playlistId: 'filmes:' + current.id };
-    }
-    if (channel.type === 'series') {
-        const linear = db.prepare('SELECT * FROM serie_channels WHERE slug_serie = ?').get(channelId) as any;
-        if (!linear) return { serverTime: now, available: false, channel, reason: 'A série ainda não tem programação.' };
-        const media = db.prepare('SELECT * FROM media WHERE id = ?').get(linear.episodio_atual_id) as any;
-        if (!media) return { serverTime: now, available: false, channel, reason: 'Episódio indisponível.' };
-        const pos = Math.max(0, (now - linear.start_time) / 1000);
-        const remainingIds = JSON.parse(linear.shuffle_restante || '[]');
-        const next = remainingIds.length ? db.prepare('SELECT titulo FROM media WHERE id = ?').get(remainingIds[0]) as any : null;
-        return { serverTime: now, available: true, channel, program: { ...media, caminho_arquivo: undefined }, stream: '/stream/canal/' + encodeURIComponent(channelId) + '/' + media.id + (isNative(media.caminho_arquivo) ? '' : '?t=' + pos.toFixed(3)), native: isNative(media.caminho_arquivo), start: linear.start_time, end: linear.end_time, position: pos, duration: media.duracao_segundos, next, playlistId: channelId + ':' + media.id + ':' + linear.start_time };
-    }
-    if (channel.type !== 'original') {
-        const query = request.query as { ids?: string };
-        const ids = query.ids ? query.ids.split(',').map(Number).filter(Number.isSafeInteger) : undefined;
-        const virtual = tvVirtualNow(channel, now, ids);
-        if (virtual.available) return { serverTime: now, ...virtual, native: isNative(virtual.program.caminho_arquivo), program: { ...virtual.program, caminho_arquivo: undefined } };
-        return { serverTime: now, ...virtual };
-    }
-    const current = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time <= ? AND end_time > ? ORDER BY start_time DESC LIMIT 1").get(now, now) as any;
-    if (!current) return { serverTime: now, available: false, channel, reason: 'A programação original está temporariamente indisponível.' };
-    const media = current.media_id ? db.prepare('SELECT * FROM media WHERE id = ?').get(current.media_id) as any : null;
-    const next = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' AND start_time >= ? ORDER BY start_time LIMIT 1").get(current.end_time) as any;
-    const nextMedia = next?.media_id ? db.prepare('SELECT titulo FROM media WHERE id = ?').get(next.media_id) as any : null;
-    const pos = (now - current.start_time) / 1000 + Number(current.seek_inicio || 0);
-    const native = isNative(current.caminho_arquivo);
-    return { serverTime: now, available: true, channel, program: media ? { ...media, caminho_arquivo: undefined } : { titulo: current.tipo === 'bumper' ? 'Intervalo' : 'Canal 24H' }, stream: '/stream/' + current.id + (native ? '' : '?t=' + pos.toFixed(3)), native, start: current.start_time, end: current.end_time, position: pos, duration: (current.end_time - current.start_time) / 1000, next: nextMedia || null, playlistId: 'retro:' + current.id };
-});
-
-// Catálogo e stream do modo Filme sob demanda. Este fluxo não usa schedule,
-// então pausa e busca do player não alteram a programação dos canais.
-server.get('/api/filmes/catalogo', async () => {
-    return (db.prepare("SELECT id, titulo, sinopse, thumb_path, duracao_segundos, caminho_arquivo FROM filmes ORDER BY titulo COLLATE NOCASE").all() as any[])
-        .map(filme => ({ ...filme, seek_nativo: isNative(filme.caminho_arquivo), caminho_arquivo: undefined }));
-});
-
-server.get('/stream/filme/:id', async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const { t } = request.query as { t?: string };
-    const filme = db.prepare("SELECT caminho_arquivo FROM filmes WHERE id = ?").get(id) as { caminho_arquivo: string } | undefined;
-    if (!filme) return reply.status(404).send('Filme não encontrado');
-    return streamFile(filme.caminho_arquivo, Math.max(0, Number(t) || 0), request, reply);
 });
 
 const posterFormats = [
@@ -473,26 +311,6 @@ server.get('/stream/canal/:slug/:media_id', async (request, reply) => {
     return streamFile(media.caminho_arquivo, parseFloat(t || '0'), request, reply, audio);
 });
 
-// Stream de áudio nativo: converte qualquer arquivo em MP3 sem depender do
-// pareamento WebSocket usado pelo controle remoto do player web.
-server.get('/stream-audio/:id', async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const { t } = request.query as { t?: string };
-    const item = db.prepare("SELECT * FROM schedule WHERE id = ?").get(id) as any;
-
-    if (!item) return reply.status(404).send('Not found');
-    return streamFile(item.caminho_arquivo, parseFloat(t || '0'), request, reply, undefined, true);
-});
-
-server.get('/stream-audio/canal/:slug/:media_id', async (request, reply) => {
-    const { media_id } = request.params as { slug: string; media_id: string };
-    const { t } = request.query as { t?: string };
-    const media = db.prepare("SELECT * FROM media WHERE id = ?").get(media_id) as any;
-
-    if (!media) return reply.status(404).send('Not found');
-    return streamFile(media.caminho_arquivo, parseFloat(t || '0'), request, reply, undefined, true);
-});
-
 // Disk Warm-up: pre-open next file when current is near end
 const warmedFiles = new Map<string, fs.ReadStream>();
 
@@ -510,20 +328,13 @@ setInterval(() => {
     }
 }, 10000);
 
-async function streamFile(
-    filePath: string,
-    startTime: number,
-    request: any,
-    reply: any,
-    audioKey?: string,
-    forceAudioOnly = false
-) {
+async function streamFile(filePath: string, startTime: number, request: any, reply: any, audioKey?: string) {
     if (!fs.existsSync(filePath)) return reply.status(404).send('File not found');
 
     const ext = path.extname(filePath).toLowerCase();
     const isNative = ['.mp4', '.m4v', '.webm'].includes(ext);
 
-    if (isNative && audioKey === undefined && !forceAudioOnly) {
+    if (isNative && audioKey === undefined) {
         const stat = fs.statSync(filePath);
         const fileSize = stat.size;
         const range = request.headers.range;
@@ -563,10 +374,10 @@ async function streamFile(
         }
     } else {
         // Non-native format (AVI, MKV, etc) -> Transcode on the fly
-        request.log.debug({ file: path.basename(filePath), startTime, audioOnly: audioKey !== undefined || forceAudioOnly }, 'Starting FFmpeg');
+        request.log.debug({ file: path.basename(filePath), startTime, audioOnly: audioKey !== undefined }, 'Starting FFmpeg');
 
         const seek = Number.isFinite(startTime) ? Math.max(0, startTime) : 0;
-        const audioOnly = audioKey !== undefined || forceAudioOnly;
+        const audioOnly = audioKey !== undefined;
         let process: ReturnType<typeof spawn> | undefined;
         let cancelled = false;
         const cancel = () => {
@@ -575,10 +386,10 @@ async function streamFile(
                 process.kill('SIGKILL');
             }
         };
-        const release = audioKey !== undefined
+        const release = audioOnly
             ? openRemoteAudio(audioKey, request.url.split('?')[0], startTime, cancel)
             : null;
-        if (audioKey !== undefined && !release) return reply.code(403).send('Controle não conectado');
+        if (audioOnly && !release) return reply.code(403).send('Controle não conectado');
 
         const output = audioOnly ? [
             '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', '-write_xing', '0',
@@ -624,8 +435,7 @@ server.get('/api/admin/check-setup', async () => {
 
 // Admin Setup / Login
 server.post('/admin/setup', async (request, reply) => {
-    const password = (request.body as any)?.password;
-    if (typeof password !== 'string' || password.length < 8 || password.length > 256) return reply.status(400).send({ error: 'A senha deve ter entre 8 e 256 caracteres' });
+    const { password } = request.body as any;
     if (config.admin_password_hash) return reply.status(403).send('Forbidden');
     
     const { hash } = await import('bcrypt');
@@ -636,8 +446,7 @@ server.post('/admin/setup', async (request, reply) => {
 });
 
 server.post('/api/admin/login', async (request, reply) => {
-    const password = (request.body as any)?.password;
-    if (typeof password !== 'string' || password.length > 256) return reply.status(400).send({ error: 'Senha inválida' });
+    const { password } = request.body as any;
     const { compare } = await import('bcrypt');
     
     if (await compare(password, config.admin_password_hash)) {
@@ -647,11 +456,6 @@ server.post('/api/admin/login', async (request, reply) => {
     return reply.status(401).send({ error: 'Invalid password' });
 });
 
-server.post('/api/admin/logout', async (request, reply) => {
-    await new Promise<void>((resolve, reject) => (request.session as any).destroy((error: Error | null) => error ? reject(error) : resolve()));
-    return { success: true };
-});
-
 server.get('/api/admin/status', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
     
@@ -659,65 +463,25 @@ server.get('/api/admin/status', async (request, reply) => {
     const playing = db.prepare("SELECT * FROM schedule WHERE status = 'playing'").get() as any;
     const queued = db.prepare("SELECT * FROM schedule WHERE status = 'queued' ORDER BY start_time ASC LIMIT 8").all();
     
-    const { admin_password_hash: _adminPasswordHash, ...safeConfig } = config;
     return {
         playing,
         queued,
-        config: safeConfig
+        config
     };
 });
 
-server.register(stationAdminRoutes(db));
-server.register(adminTmdbRoutes({ db, series: config.series }));
-server.register(adminStudioRoutes({ db, getConfig: () => config, saveConfig: next => {
-    config = next;
-    fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-} }));
-server.register(adminCategorizationRoutes({ db, series: config.series }));
-
 server.post('/api/admin/rescan', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
-    const body = (request.body || {}) as { mode?: string; libraryKey?: string; dryRun?: boolean };
-    const mode = ['full','incremental','series','reprocess'].includes(body.mode || '') ? body.mode as 'full'|'incremental'|'series'|'reprocess' : 'incremental';
-    if (body.libraryKey !== undefined && typeof body.libraryKey !== 'string') return reply.status(400).send({ error: 'libraryKey must be a string' });
-    if (body.libraryKey && !config.series[body.libraryKey] && body.libraryKey !== 'filmes' && body.libraryKey !== 'chamadas' && !Object.keys(config.bumpers || {}).some(slug => `bumper:${slug}` === body.libraryKey)) return reply.status(400).send({ error: 'Unknown library key' });
-    const started = startManagedScan(config, { mode, libraryKey: body.libraryKey, dryRun: !!body.dryRun });
-    return reply.status(started ? 202 : 409).send({ success: started, scan: getManagedScan() });
-});
-
-server.get('/api/admin/scanner', async (request, reply) => {
-    if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
-    return { scan: getManagedScan() };
-});
-
-server.post('/api/admin/scanner/discover', async (request, reply) => {
-    if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
-    const body = (request.body || {}) as { parentPath?: string; exclude?: string[] };
-    if (typeof body.parentPath !== 'string' || !Array.isArray(body.exclude) || body.exclude.length > 200 || body.exclude.some(item => typeof item !== 'string' || item.length > 128))
-        return reply.status(400).send({ error: 'parentPath and an explicit exclude array are required' });
-    try { return { suggestions: discoverSeriesFolders(body.parentPath, config, body.exclude) }; }
-    catch (error) { return reply.status(400).send({ error: String(error) }); }
-});
-
-server.post('/api/admin/scanner/:action', async (request, reply) => {
-    if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
-    const action = (request.params as { action: string }).action;
-    if (!['pause','resume','cancel'].includes(action)) return reply.status(400).send({ error: 'Invalid scanner action' });
-    const success = controlManagedScan(action as 'pause'|'resume'|'cancel');
-    return reply.status(success ? 200 : 409).send({ success, scan: getManagedScan() });
+    await scanMedia(config);
+    return { success: true };
 });
 
 server.post('/api/admin/config', async (request, reply) => {
     if (!(request.session as any).authenticated) return reply.status(401).send('Unauthorized');
-    const newConfig = request.body as Partial<CanalConfig>;
-    if (!newConfig || typeof newConfig !== 'object' || Array.isArray(newConfig)) return reply.status(400).send({ error: 'Invalid configuration' });
-    if (Object.hasOwn(newConfig, 'admin_password_hash')) return reply.status(400).send({ error: 'Protected field' });
-    const nextConfig = { ...config, ...newConfig } as CanalConfig;
-    if (!nextConfig.faixas || typeof nextConfig.faixas !== 'object' || !nextConfig.series || typeof nextConfig.series !== 'object') return reply.status(400).send({ error: 'Invalid configuration structure' });
-    config = nextConfig;
+    const newConfig = request.body as CanalConfig;
+    config = { ...config, ...newConfig };
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-    const { admin_password_hash: _secret, ...safeConfig } = config;
-    return { success: true, config: safeConfig };
+    return { success: true };
 });
 
 server.post('/api/skip', async (request, reply) => {
@@ -869,21 +633,14 @@ server.post('/api/sono/iniciar', async (request, reply) => {
 // Start Server
 const start = async () => {
     try {
-        await initDb();
-        if (process.env.CANALRETRO_DEV_MODE === '1') {
-            const aiService = new AIAssistantService(db, new GeminiProvider(readGeminiKey));
-            const aiAnalysis = new AIAnalysisService(db, aiService, config.series);
-            server.register(adminAIRoutes(db, aiService, aiAnalysis));
-        }
-        // Preserve queued rows on restart: their absolute timestamps are the
-        // pseudo-live contract shared by all viewers. Schedulers can append
-        // missing future items without resetting the current transmission.
+        initDb();
+        // Limpa a fila de itens 'queued' ao iniciar. Isso força uma regeneração completa do schedule com base nas faixas horárias e conteúdo mais recentes do config.
+        db.prepare("DELETE FROM schedule WHERE status = 'queued' AND canal != 'dormir'").run();
+        console.log('Fila de agendamento (queued) limpa para sincronização com config.');
 
         // Inicia o servidor Fastify.
-        const port = Number(process.env.CANALRETRO_PORT || 3000);
-        const host = process.env.CANALRETRO_HOST || '0.0.0.0';
-        await server.listen({ port, host });
-        console.log(`Server listening on http://${host}:${port}`);
+        await server.listen({ port: 3000, host: '0.0.0.0' });
+        console.log('Server listening on http://localhost:3000');
         
         // Primeira varredura de mídia ao iniciar para popular o banco de dados.
         await scanMedia(config);

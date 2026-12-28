@@ -79,13 +79,6 @@ body {
     background: #000;
 }
 
-/* Os controles nativos do vídeo precisam receber os toques no Modo Filme. */
-.player.is-movie-mode .player__overlay,
-.player.is-movie-mode .player__topbar,
-.player.is-movie-mode .player__vignette,
-.player.is-movie-mode .player__scanlines { display: none; }
-.player.is-movie-mode .player__media { pointer-events: auto; }
-
 /* --- Efeitos CRT: elementos IRMÃOS do <video>, não pais --- */
 
 .player__vignette {
@@ -1246,10 +1239,6 @@ body { background: var(--bg-void); }
 .sono-chip__remove { min-width: 25px; min-height: 25px; }
 .sono-queue p { margin: 4px 0 0; color: var(--fg2); }
 .sono-queue p:empty { display: none; }
-.movie-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 9px; padding: 4px 0 12px; }
-.movie-picker-item { min-height: 64px; text-align: left; padding: 10px; }
-.movie-picker-item strong { overflow-wrap: anywhere; }
-.movie-picker-item span { color: var(--fg2); }
 .sono-selection-bar__start {
     min-height: 44px;
     border-radius: 15px;
