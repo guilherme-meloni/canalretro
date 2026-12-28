@@ -38,3 +38,6 @@ desktop.ini
 
 # Coverage
 coverage/
+
+# Limpeza 28/12/2026
+*.tar.gz
