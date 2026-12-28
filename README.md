@@ -491,4 +491,6 @@ O arquivo [PRESERVE.md](PRESERVE.md) documenta as partes críticas que não pode
 
 ## Licença
 
-[MIT](LICENSE)
+[MIT](LICENSE.md)
+
+Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. *(This product uses the TMDB API but is not endorsed or certified by TMDB.)*
