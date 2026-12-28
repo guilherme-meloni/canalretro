@@ -1,0 +1,32 @@
+import { get } from '../api.js';
+import { esc, setLoading, empty } from '../components.js';
+import { cleanup } from '../state.js';
+import { label } from '../labels.js';
+
+const date = value => value ? new Date(value).toLocaleString('pt-BR',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}) : '—';
+const clock = seconds => { const s=Math.max(0,Math.floor(seconds||0)); return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; };
+export async function render() {
+  const main=document.querySelector('#main'); main.innerHTML='<h1>Visão geral</h1><div class="dash"><section id="monitor"></section><div id="summary"></div></div>'; setLoading(document.querySelector('#monitor')); setLoading(document.querySelector('#summary'));
+  const nowEpoch=Date.now();
+  const [nowResult,summaryResult,queueResult]=await Promise.allSettled([get('/api/now'),get('/api/admin/summary'),get(`/api/admin/schedule?channel=retro&from=${nowEpoch}&to=${nowEpoch+24*60*60*1000}&limit=8`)]);
+  const now=nowResult.status==='fulfilled'&&!nowResult.value.error?nowResult.value:null, summary=summaryResult.status==='fulfilled'?summaryResult.value:null;
+  const upcoming=queueResult.status==='fulfilled'?(queueResult.value.items||[]).filter(item=>item.start_time>=nowEpoch&&item.end_time>nowEpoch&&!['finished','completed','cancelled','canceled'].includes(item.status)).sort((a,b)=>a.start_time-b.start_time):[];
+  const monitor=document.querySelector('#monitor');
+  const imageCandidate=now?.episodio?.thumb;
+  const previewImage=typeof imageCandidate==='string'&&/^\/(?:poster|assets|thumb|admin\/images)\//.test(imageCandidate)?imageCandidate:(now?.poster||'/admin/no-poster.svg');
+  monitor.innerHTML=now?`<div class="screen dashboard-monitor" id="live-monitor" role="button" tabindex="0" aria-label="Abrir reprodução ao vivo"><img class="monitor-art" src="${esc(previewImage)}" alt="" loading="lazy"><div class="art monitor-title" style="--c:var(--blu)">${esc(now.serie?.nome||'CanalRetro')}<br><small>${esc(now.episodio?.titulo||label(now.tipo,'No ar'))}</small></div><span class="bug">NO AR</span></div><div class="row" style="margin-top:12px"><h1>${esc(now.episodio?.titulo||now.serie?.nome||'Transmissão')}</h1><span>${esc(now.serie?.nome||label(now.tipo))}${now.episodio?.temporada!=null?`, T${now.episodio.temporada} E${now.episodio.numero??'—'}`:''}</span></div><div class="bar"><i id="live-progress"></i></div><div class="row tc"><span>Restante: ${clock(now.duracao_restante)}</span><span style="margin-left:auto">Termina ${date(Date.now()+now.duracao_restante*1000)}</span></div><div class="row" style="margin:12px 0"><button class="pri" data-live="open">Assistir ao vivo</button><a href="#transmissao"><button>Ver emissoras</button></a><a href="#scanner"><button>Scanner</button></a></div><h2>A seguir</h2>${upcoming.length?`<ul>${upcoming.slice(0,6).map(item=>`<li><span class="schedule-time">${date(item.start_time)}</span><span>${esc(item.title)}${item.temporada!=null?` · T${item.temporada} E${item.episodio}`:''}</span><span class="tc">${esc(label(item.status))}</span></li>`).join('')}</ul>`:empty('Não há próximas atrações programadas.')}`:empty('Não há programa ativo no Cartoon Network agora.');
+  const counts=summary?.counts||{},scan=summary?.scan?.progress||summary?.scan,pend=summary?.pending||[];
+  document.querySelector('#summary').innerHTML=`<section><h2>Emissoras</h2><div id="stations-mini">${empty('Carregando emissoras…')}</div></section><section><h2>Biblioteca</h2><ul><li>Episódios<b>${counts.episodes??'—'}</b></li><li>Filmes<b>${counts.movies??'—'}</b></li><li>Bumpers<b>${counts.bumpers??'—'}</b></li><li>Chamadas<b>${counts.calls??'—'}</b></li></ul></section><section><h2>Último scanner</h2>${scan?`<p>${esc(label(scan.state))} · ${scan.processed??0}/${scan.discovered??0} arquivos</p>`:empty('Nenhuma execução do scanner nesta sessão.')}</section><section><h2>Correspondências pendentes</h2><ul>${pend.length?pend.map(row=>`<li>${esc(label(row.status))}<b>${row.total}</b></li>`).join(''): '<li>Nenhuma pendência salva.</li>'}</ul></section>`;
+  try {
+    const [stations,channels]=await Promise.all([get('/api/admin/stations'),get('/api/canais')]);
+    const entries=[...stations.filter(s=>!s.legacy_channel).map(s=>({name:s.name,slug:s.slug,active:!!s.active})),...channels.filter(c=>c.type!=='station').map(c=>({name:c.nome,slug:c.slug,active:true}))];
+    const unique=[...new Map(entries.map(row=>[row.slug,row])).values()];
+    document.querySelector('#stations-mini').innerHTML=`<ul>${unique.map(s=>`<li><span><i class="dot ${s.active?'on':''}"></i>${esc(s.name)}</span><a href="#transmissao">Abrir</a></li>`).join('')}</ul>`;
+  } catch { document.querySelector('#stations-mini').innerHTML=empty('Não foi possível carregar as emissoras. Tente abrir Transmissão novamente.'); }
+  const progress=document.querySelector('#live-progress');if(progress&&now){const total=Math.max(1,Number(now.seek_segundos||0)+Number(now.duracao_restante||0));progress.style.width=`${Math.max(0,Math.min(100,Number(now.seek_segundos||0)/total*100))}%`;}
+  const watch=document.querySelector('[data-live="open"]'),frame=document.querySelector('#live-monitor');
+  if(watch&&frame&&now?.caminho){let activeVideo=null;const posterMarkup=frame.innerHTML;const stop=()=>{if(activeVideo){activeVideo.pause();activeVideo.removeAttribute('src');activeVideo.load();activeVideo=null;}if(frame.isConnected)frame.innerHTML=posterMarkup;watch.textContent='Assistir ao vivo';};cleanup(stop);
+    const open=()=>{if(activeVideo)return;frame.innerHTML='<video id="dashboard-video" muted playsinline controls preload="none"></video><span class="bug">NO AR</span>';activeVideo=frame.querySelector('video');activeVideo.src=now.caminho;activeVideo.currentTime=Math.max(0,Number(now.seek_segundos)||0);watch.textContent='Abrindo transmissão…';activeVideo.addEventListener('playing',()=>watch.textContent='Voltar à miniatura',{once:true});activeVideo.addEventListener('error',()=>{watch.textContent='Tentar reprodução novamente';});activeVideo.play().catch(()=>{watch.textContent='Iniciar reprodução';});};
+    watch.onclick=()=>activeVideo?stop():open();frame.onclick=event=>{if(event.target===frame||event.target.closest('.monitor-art,.monitor-title'))open();};frame.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}};
+  }
+}

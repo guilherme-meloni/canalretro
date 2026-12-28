@@ -5,25 +5,26 @@ import fs from 'fs';
 import { secureRandomInt } from '../utils/random';
 import { getCurrentFaixa, weightedSample, selectBumper } from './scheduling-utils';
 
-const dbPath = path.join(__dirname, '../../data/canalretro.db');
-const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('busy_timeout = 5000');
+const dbPath = process.env.CANALRETRO_DB_PATH || path.join(__dirname, '../../data/canalretro.db');
 
 export class Scheduler {
+    private readonly db: Database.Database;
     private config: CanalConfig;
 
-    constructor(config: CanalConfig) {
+    constructor(config: CanalConfig, db: Database.Database = new Database(dbPath)) {
         this.config = config;
+        this.db = db;
+        this.db.pragma('journal_mode = WAL');
+        this.db.pragma('busy_timeout = 5000');
     }
 
     public async run() {
         // Cleanup old finished items (global — cobre todos os canais)
-        db.prepare("DELETE FROM schedule WHERE status = 'finished' AND end_time < ?").run(Date.now() - 3600000);
+        this.db.prepare("DELETE FROM schedule WHERE status = 'finished' AND end_time < ?").run(Date.now() - 3600000);
 
         // Filtra por canal='retro': a tabela `schedule` agora é compartilhada
         // com os canais 'filmes' e 'dormir', cada um com sua própria fila.
-        const queuedCount = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'retro'").get() as { count: number };
+        const queuedCount = this.db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'retro'").get() as { count: number };
         
         if (queuedCount.count < 8) {
             await this.fillQueue();
@@ -36,26 +37,26 @@ export class Scheduler {
         const now = Date.now();
         
         // Mark finished
-        db.prepare("UPDATE schedule SET status = 'finished' WHERE status = 'playing' AND end_time < ?").run(now);
+        this.db.prepare("UPDATE schedule SET status = 'finished' WHERE status = 'playing' AND end_time < ?").run(now);
         
         // Mark playing
-        db.prepare("UPDATE schedule SET status = 'playing' WHERE status = 'queued' AND start_time <= ? AND end_time > ?").run(now, now);
+        this.db.prepare("UPDATE schedule SET status = 'playing' WHERE status = 'queued' AND start_time <= ? AND end_time > ?").run(now, now);
     }
 
     private async fillQueue() {
-        let lastItem = db.prepare("SELECT * FROM schedule WHERE canal = 'retro' ORDER BY end_time DESC LIMIT 1").get() as any;
+        let lastItem = this.db.prepare("SELECT * FROM schedule WHERE canal = 'retro' ORDER BY end_time DESC LIMIT 1").get() as any;
         let startTime = Math.max(lastItem?.end_time ?? 0, Date.now());
 
         while (true) {
-            const count = db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'retro'").get() as { count: number };
+            const count = this.db.prepare("SELECT COUNT(*) as count FROM schedule WHERE status = 'queued' AND canal = 'retro'").get() as { count: number };
             if (count.count >= 8) break;
 
             const nextBlock = await this.generateNextBlock(startTime);
             if (nextBlock.length === 0) break;
             for (const item of nextBlock) {
-                db.prepare(`
-                    INSERT INTO schedule (bloco_id, tipo, media_id, slug_serie, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'retro')
+                this.db.prepare(`
+                    INSERT INTO schedule (bloco_id, tipo, media_id, slug_serie, caminho_arquivo, seek_inicio, seek_fim, start_time, end_time, status, faixa_horaria, ordem_no_bloco, canal, station_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'retro', 'station-cartoon-network')
                 `).run(
                     item.bloco_id, item.tipo, item.media_id, item.slug_serie, item.caminho_arquivo,
                     item.seek_inicio, item.seek_fim, item.start_time, item.end_time,
@@ -89,7 +90,7 @@ export class Scheduler {
         currentStart += partDuration * 1000;
 
         // Bumper 1
-        const bumper1 = selectBumper(db, faixa, nextMedia.slug_serie);
+        const bumper1 = selectBumper(this.db, faixa, nextMedia.slug_serie);
         if (bumper1) {
             blockItems.push(this.createScheduleItem(bloco_id, 'bumper', bumper1, 0, bumper1.duracao_segundos, currentStart, faixa, 2));
             currentStart += bumper1.duracao_segundos * 1000;
@@ -100,7 +101,7 @@ export class Scheduler {
         currentStart += partDuration * 1000;
 
         // Bumper 2
-        const bumper2 = selectBumper(db, faixa, nextMedia.slug_serie);
+        const bumper2 = selectBumper(this.db, faixa, nextMedia.slug_serie);
         if (bumper2) {
             blockItems.push(this.createScheduleItem(bloco_id, 'bumper', bumper2, 0, bumper2.duracao_segundos, currentStart, faixa, 4));
             currentStart += bumper2.duracao_segundos * 1000;
@@ -118,7 +119,7 @@ export class Scheduler {
             currentStart += chamada.duracao_segundos * 1000;
         }
         
-        const genericBumper = selectBumper(db, faixa, null);
+        const genericBumper = selectBumper(this.db, faixa, null);
         if (genericBumper) {
             blockItems.push(this.createScheduleItem(bloco_id, 'bumper', genericBumper, 0, genericBumper.duracao_segundos, currentStart, faixa, 7));
             currentStart += genericBumper.duracao_segundos * 1000;
@@ -128,7 +129,7 @@ export class Scheduler {
         blockItems.push(this.createScheduleItem(bloco_id, 'episodio_parte', nextMedia, partDuration * 3, nextMedia.duracao_segundos, currentStart, faixa, 8));
         
         // Update last exhibition
-        db.prepare("UPDATE media SET ultima_exibicao = ?, total_exibicoes = total_exibicoes + 1 WHERE id = ?").run(Date.now(), nextMedia.id);
+        this.db.prepare("UPDATE media SET ultima_exibicao = ?, total_exibicoes = total_exibicoes + 1 WHERE id = ?").run(Date.now(), nextMedia.id);
 
         return blockItems;
     }
@@ -151,7 +152,7 @@ export class Scheduler {
 
     private selectNextMedia(faixa: string): MediaEntry | null {
         // 1. Filter media by faixa
-        const allMedia = db.prepare(`SELECT * FROM media`).all() as any[];
+        const allMedia = this.db.prepare(`SELECT * FROM media`).all() as any[];
         const filtered = allMedia.filter(m => {
             const faixas = JSON.parse(m.faixas_permitidas);
             return faixas.includes(faixa);
@@ -162,7 +163,7 @@ export class Scheduler {
         // 2. Score Ponderado
         // Recency: penalidade exponencial (decaimento 24h)
         // Diversidade: bônus se não passou nas últimas 2 entradas
-        const lastTwoSeries = db.prepare("SELECT slug_serie FROM schedule WHERE tipo = 'episodio_parte' ORDER BY start_time DESC LIMIT 2").all() as any[];
+        const lastTwoSeries = this.db.prepare("SELECT slug_serie FROM schedule WHERE tipo = 'episodio_parte' ORDER BY start_time DESC LIMIT 2").all() as any[];
         const lastTwoSlugs = lastTwoSeries.map(s => s.slug_serie);
 
         const scored = filtered.map(m => {
@@ -188,7 +189,7 @@ export class Scheduler {
 
     private peekNextMedia(faixa: string, currentSlug: string): MediaEntry | null {
         // Just for chamada logic, pick a random media that is NOT the current one
-        const allMedia = db.prepare(`SELECT * FROM media`).all() as any[];
+        const allMedia = this.db.prepare(`SELECT * FROM media`).all() as any[];
         const candidates = allMedia.filter(m => {
             const faixas = JSON.parse(m.faixas_permitidas);
             return faixas.includes(faixa) && m.slug_serie !== currentSlug;
@@ -201,16 +202,16 @@ export class Scheduler {
         if (!slug_proximo) return null; // Não há próxima série para indicar, então nenhuma chamada específica pode ser selecionada.
 
         // Tenta encontrar uma chamada que corresponda exatamente à transição atual (slug_atual -> slug_proximo).
-        let chamadas = db.prepare("SELECT * FROM chamadas WHERE slug_atual = ? AND slug_proximo = ?").all(slug_atual, slug_proximo) as any[];
+        let chamadas = this.db.prepare("SELECT * FROM chamadas WHERE slug_atual = ? AND slug_proximo = ?").all(slug_atual, slug_proximo) as any[];
         
         if (chamadas.length === 0) {
             // Se não houver correspondência exata, tenta encontrar chamadas genéricas para a próxima série (apenas slug_proximo).
-            chamadas = db.prepare("SELECT * FROM chamadas WHERE slug_atual IS NULL AND slug_proximo = ?").all(slug_proximo) as any[];
+            chamadas = this.db.prepare("SELECT * FROM chamadas WHERE slug_atual IS NULL AND slug_proximo = ?").all(slug_proximo) as any[];
         }
 
         if (chamadas.length === 0) {
             // Se ainda não encontrou, busca por chamadas totalmente genéricas (sem slugs definidos).
-            chamadas = db.prepare("SELECT * FROM chamadas WHERE slug_atual IS NULL AND slug_proximo IS NULL").all() as any[];
+            chamadas = this.db.prepare("SELECT * FROM chamadas WHERE slug_atual IS NULL AND slug_proximo IS NULL").all() as any[];
         }
 
         if (chamadas.length === 0) return null; // Nenhuma chamada encontrada.

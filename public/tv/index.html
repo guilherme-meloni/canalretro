@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Canal24H · TV</title>
+  <link rel="stylesheet" href="/tv/tv.css">
+</head>
+<body>
+  <main id="stage" aria-label="Canal24H modo televisão">
+    <video id="video" playsinline autoplay></video>
+    <div class="shade"></div>
+    <header id="live-mark" class="live-mark"><span id="mark-number">01</span><span id="mark-name">Família 24H</span></header>
+    <section id="welcome" class="welcome">
+      <div class="brand">CANAL<span>24H</span></div>
+      <p>Televisão de casa. Programação ao vivo.</p>
+      <button id="start">Iniciar transmissão</button>
+      <a href="/">Voltar à interface convencional</a>
+    </section>
+    <section id="hud" class="hud" hidden>
+      <div class="hud-top"><div><b id="channel-label">01 · Família 24H</b></div><div><span id="live-pill">AO VIVO</span><time id="clock"></time></div></div>
+      <div class="hud-main"><small id="series-label">CANAL24H</small><h1 id="program-title">Carregando programação…</h1><p id="description"></p>
+        <div class="timeline"><div id="progress"></div></div>
+        <div class="times"><span id="timespan"></span><span id="remaining"></span></div>
+        <p class="next">A seguir <b id="next-title"></b></p>
+      </div>
+      <nav class="actions" aria-label="Controles da televisão">
+        <button data-action="channels">Canais</button><button data-action="guide">Guia</button><button data-action="episodes">Séries</button><button data-action="movies">Modo Filme</button>
+        <button data-action="pause" id="pause-btn">Pausar</button><button data-action="live">Voltar ao vivo</button><button data-action="settings">Configurações</button><button data-action="fullscreen">Tela cheia</button>
+      </nav>
+    </section>
+    <section id="banner" class="banner" hidden></section>
+    <section id="panel" class="panel" hidden><header><h2 id="panel-title"></h2><button data-action="close" aria-label="Fechar">Fechar</button></header><div id="panel-body"></div></section>
+    <div id="toast" role="status"></div>
+    <div id="paused" class="paused" hidden>Ⅱ PAUSADO <button data-action="live">Voltar ao vivo</button></div>
+  </main>
+  <script type="module" src="/tv/tv.js"></script>
+</body>
+</html>
